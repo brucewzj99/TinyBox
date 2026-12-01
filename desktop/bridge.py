@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
-from dashboard import Dashboard, COMMANDS, SPOTIFY_COMMAND_TIMEOUT, SpotifyCommandTimeout, spotify_auth
+from dashboard import Dashboard, COMMANDS, SPOTIFY_COMMAND_TIMEOUT, SpotifyCommandTimeout, spotify_auth, spotify_for_startup
 from bleak import BleakClient, BleakScanner
 SERVICE="6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e"
@@ -76,12 +76,14 @@ async def run(dashboard, address):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("--spotify",action="store_true")
+    p.add_argument("--spotify", action=argparse.BooleanOptionalAction, help="Override automatic Spotify setup")
     p.add_argument("--auth-only",action="store_true")
     p.add_argument("--address",default=os.getenv("TINYBOX_ADDRESS",""))
     args=p.parse_args()
-    sp=spotify_auth(interactive=True) if args.spotify or args.auth_only else None
-    if not args.auth_only:
+    if args.auth_only:
+        spotify_auth(interactive=True)
+        print("Spotify cache saved in backend/.spotify-token-cache")
+    else:
+        sp = spotify_for_startup(args.spotify, interactive=True)
         try:asyncio.run(run(Dashboard(sp),args.address))
         except KeyboardInterrupt:pass
-    else:print("Spotify cache saved in backend/.spotify-token-cache")

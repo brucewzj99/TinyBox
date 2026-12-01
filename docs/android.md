@@ -35,15 +35,29 @@ On Android 8–11 the service can try the last known address when the OS restric
 
 With Spotify off, confirm the OLED shows the clock and that the buttons change pages. Lock the phone and check that frames keep arriving. Power-cycle the TinyZero and verify the bridge reconnects to the same display. Stop and restart the Python backend and check that the OLED recovers without relaunching the APK. After a phone reboot, start the backend and the APK service again before testing BLE.
 
+## Troubleshoot No bridge data
+
+The screen shows this message after 30 seconds without a complete frame on an established BLE connection. The Android notification reports the stage it reached.
+
+| What you see | What to check |
+| --- | --- |
+| **Start Python backend** or **backend timed out** | Check the Termux session and run the loopback `curl` check above. If this happens only with the phone locked, check whether Android is suspending Termux or TinyBox. |
+| **Check bridge key** | Enter the key from this backend's `backend/.bridge-key` in the APK. |
+| **Frames sent; no TinyScreen reply** and **No BLE writes** | The backend provided a frame but the firmware saw no writes. Check that the APK and firmware are the same revision and inspect the TinyBox log. |
+| **Frames sent; no TinyScreen reply** and **Partial frames** | Some writes arrived but the firmware could not assemble a frame. Check distance and whether this happens when the phone locks or wakes. |
+| **TinyScreen confirmed update** | The firmware drew a complete frame and acknowledged it. |
+
+Older firmware can display pages without sending an acknowledgment. With it, the new APK may show **Frames sent; no TinyScreen reply** even when the OLED is updating.
+
 ## Enable Spotify
 
 Use the PC authorization flow documented in README. Copy backend/.spotify-token-cache over SSH privately to the same relative path on the phone. For private repositories or credentials, use your own existing authenticated Git/SSH access. Do not commit the cache. In the phone terminal:
 
     chmod 600 backend/.spotify-token-cache
     export SPOTIPY_CLIENT_ID="your-client-id"
-    .venv/bin/python backend/tinybox.py --spotify
+    .venv/bin/python backend/tinybox.py
 
-Stop the existing backend before launching this one. If the cache is invalid, authorize on the PC again. The same developer application and Client ID must be used.
+Stop the existing backend before launching this one. Run with the same Client ID used to authorize the cache. With an empty Client ID or invalid cache, the backend serves the other pages and skips Spotify. Use `--no-spotify` to temporarily disable it. If the cache is invalid, authorize on the PC again.
 
 Check play/pause, previous and next with an active Spotify Connect device. The backend waits up to eight seconds for the result of a Spotify command. If a command times out, check playback before pressing again.
 
@@ -53,7 +67,7 @@ For initial testing use a dedicated tmux session, separate from Hermes:
 
     tmux new -s tinybox
     cd ~/TinyBox
-    .venv/bin/python backend/tinybox.py --spotify
+    .venv/bin/python backend/tinybox.py
 
 Detach with Ctrl+B then D. Reattach with tmux attach -t tinybox. A tmux session does not survive a reboot or guarantee Android won't kill the process. Configure unrestricted battery usage for Termux and TinyBox where available, and supervise separately after proving the setup. Start the Android app from the foreground after reboot. Automatic boot startup is not implemented.
 

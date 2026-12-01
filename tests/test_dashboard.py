@@ -4,7 +4,7 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
-from dashboard import Dashboard, SpotifyCommandTimeout, frame, spotify_frame
+from dashboard import Dashboard, SpotifyCommandTimeout, frame, spotify_for_startup, spotify_frame
 
 class TestDashboard(unittest.TestCase):
     def test_frame_bounds(self):
@@ -81,6 +81,28 @@ class TestSpotifyWorker(unittest.TestCase):
         self.spotify.pause_playback.assert_called_once_with()
         self.spotify.start_playback.assert_not_called()
         self.assertEqual(self.spotify.requests_timeout, 8)
+
+
+class TestSpotifyStartup(unittest.TestCase):
+    @patch("dashboard.spotify_auth")
+    def test_unset_or_explicitly_disabled_skips_auth(self, auth):
+        with patch.dict("dashboard.os.environ", {}, clear=True):
+            self.assertIsNone(spotify_for_startup(None))
+        with patch.dict("dashboard.os.environ", {"SPOTIPY_CLIENT_ID": "example"}):
+            self.assertIsNone(spotify_for_startup(False, interactive=True))
+        auth.assert_not_called()
+
+    @patch("dashboard.spotify_auth")
+    def test_configured_startup_uses_cached_auth_without_prompting(self, auth):
+        with patch.dict("dashboard.os.environ", {"SPOTIPY_CLIENT_ID": " example "}):
+            self.assertIs(spotify_for_startup(None, interactive=True), auth.return_value)
+        auth.assert_called_once_with(interactive=False)
+
+    @patch("dashboard.spotify_auth", side_effect=RuntimeError("Missing cache"))
+    def test_missing_cache_leaves_other_screens_available(self, auth):
+        with patch.dict("dashboard.os.environ", {"SPOTIPY_CLIENT_ID": "example"}), patch("builtins.print"):
+            dashboard = Dashboard(spotify_for_startup(None), {"screens": ["spotify", "clock"]})
+        self.assertEqual(dashboard.pages, ["clock"])
 
 
 if __name__=="__main__":unittest.main()

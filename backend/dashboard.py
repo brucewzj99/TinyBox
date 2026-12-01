@@ -9,6 +9,7 @@ import textwrap
 from threading import Lock
 import time
 import unicodedata
+from codex_usage import CodexUsage
 
 ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / "config.json"
@@ -61,11 +62,22 @@ def spotify_auth(interactive=False):
     if interactive: oauth.get_access_token()
     return spotipy.Spotify(auth_manager=oauth,requests_timeout=8,retries=0,status_retries=0)
 
+
+def spotify_for_startup(enabled, interactive=False):
+    if enabled is False or (enabled is None and not os.environ.get("SPOTIPY_CLIENT_ID", "").strip()):
+        return None
+    try:
+        return spotify_auth(interactive=interactive and enabled is True)
+    except Exception as error:
+        print(f"Spotify unavailable ({type(error).__name__}). Authorize on desktop with --auth-only and check the local cache.", flush=True)
+        return None
+
+
 class Dashboard:
     def __init__(self, spotify=None, settings=None):
         self.spotify=spotify
         settings=config() if settings is None else settings
-        allowed={"clock","spotify","host","status"}
+        allowed={"clock","spotify","host","status","codex"}
         self.pages=[p for p in settings.get("screens",["clock","spotify","host","status"]) if p in allowed and (p!="spotify" or spotify)]
         if not self.pages: self.pages=["clock"]
         self.interval=max(5,int(settings.get("rotation_seconds",15)))
@@ -74,6 +86,7 @@ class Dashboard:
         self.lock = Lock()
         self.spotify_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tinybox-spotify") if spotify else None
         self.refresh_future = self.command_future = None
+        self.codex = CodexUsage() if "codex" in self.pages else None
     @property
     def page(self): return self.pages[self.index]
     def move(self,direction):
@@ -105,6 +118,8 @@ class Dashboard:
             if self.rotate and now - self.changed >= self.interval:
                 self.move(1)
             page = self.page
+            if page == "codex":
+                return frame("CODEX", *self.codex.lines())
             if page == "spotify":
                 if (now >= self.retry and (self.state is None or now - self.fetched >= 5)
                         and (self.refresh_future is None or self.refresh_future.done())

@@ -33,6 +33,8 @@ public class BridgeService extends Service {
     volatile boolean ready=false,stopped=false;
     volatile int generation=0;
     boolean writing=false,response=true;
+    boolean backendReady;
+    long lastFrameAck;
     String mac, deviceName, key,status="Starting";
     final Runnable connectTask=()->connect(), timeout=()->fail("Bluetooth timeout");
     final Runnable nextTask = () -> {
@@ -101,6 +103,8 @@ public class BridgeService extends Service {
     void arm(long ms){h.removeCallbacks(timeout);h.postDelayed(timeout,ms);}
     void closeGatt(){
         scanner.stop();
+        backendReady = false;
+        lastFrameAck = 0;
         ready=false;generation++;writing=false;queue.clear();write=null;notify=null;
         h.removeCallbacks(timeout);h.removeCallbacks(nextTask);
         BluetoothGatt old=gatt;gatt=null;
@@ -151,7 +155,13 @@ public class BridgeService extends Service {
     void incoming(BluetoothGatt g,byte[] bytes){
         String cmd=new String(bytes,StandardCharsets.US_ASCII).replace(String.valueOf((char)0),"").trim();
         h.post(()->{
-            if(stopped||g!=gatt||!ready||!COMMANDS.contains(cmd)||!commandSlots.tryAcquire())return;
+            if(stopped||g!=gatt||!ready)return;
+            if ("FRAME_OK".equals(cmd)) {
+                lastFrameAck = SystemClock.elapsedRealtime();
+                if (backendReady) status("TinyScreen confirmed update");
+                return;
+            }
+            if(!COMMANDS.contains(cmd)||!commandSlots.tryAcquire())return;
             final int epoch=generation;
             final long expires = SystemClock.elapsedRealtime() + 8000;
             commands.execute(()->{try{
@@ -171,6 +181,8 @@ public class BridgeService extends Service {
             finally{commandSlots.release();}});
         });
     }
+    static class BridgeKeyRejected extends IOException {}
+
     JSONObject request(String path,JSONObject body)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL("http://127.0.0.1:8765"+path).openConnection();
         try{
@@ -180,6 +192,7 @@ public class BridgeService extends Service {
                 try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
             }
             int statusCode = c.getResponseCode();
+            if (statusCode == 401) throw new BridgeKeyRejected();
             if (statusCode == 504) throw new SocketTimeoutException("Command deadline exceeded");
             if (statusCode != 200) throw new IOException("HTTP " + statusCode);
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -201,16 +214,34 @@ public class BridgeService extends Service {
                 if(b.length<2||b.length>20)throw new IOException("Invalid packet");
                 list.add(b);
             }
-            h.post(()->{if(!ready||epoch!=generation||writing||!queue.isEmpty())return;queue.addAll(list);next();});
+            h.post(() -> {
+                if (!ready || epoch != generation) return;
+                backendReady = true;
+                if (writing || !queue.isEmpty()) return;
+                queue.addAll(list);
+                next();
+            });
         }catch(Exception e){
-            h.post(()->{if(ready&&epoch==generation)status("BLE connected; backend unavailable");});
+            h.post(() -> {
+                if (!ready || epoch != generation) return;
+                backendReady = false;
+                if (e instanceof BridgeKeyRejected) status("BLE connected; check bridge key");
+                else if (e instanceof ConnectException) status("BLE connected; start Python backend");
+                else if (e instanceof SocketTimeoutException) status("BLE connected; backend timed out");
+                else status("BLE connected; backend data error");
+            });
             Log.w(TAG,"Backend fetch failed: "+e.getClass().getSimpleName());
         }
     }
     void next(){
         if(!ready||writing||gatt==null)return;
         byte[] b=queue.poll();
-        if(b==null){status("Connected; display updated");return;}
+        if (b == null) {
+            if (backendReady && (lastFrameAck == 0 || SystemClock.elapsedRealtime() - lastFrameAck >= 10000)) {
+                status("Frames sent; no TinyScreen reply");
+            }
+            return;
+        }
         try{
             writing=true;
             int type = response ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;

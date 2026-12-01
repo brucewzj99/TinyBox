@@ -5,7 +5,7 @@ import json
 import os
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from dashboard import ROOT, Dashboard, COMMANDS, SpotifyCommandTimeout, spotify_auth
+from dashboard import ROOT, Dashboard, COMMANDS, SpotifyCommandTimeout, spotify_for_startup
 
 def serve(dashboard):
     path=ROOT/".bridge-key"
@@ -54,6 +54,6 @@ def serve(dashboard):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("--spotify",action="store_true")
+    parser.add_argument("--spotify", action=argparse.BooleanOptionalAction, help="Override automatic Spotify setup")
     args=parser.parse_args()
-    serve(Dashboard(spotify_auth() if args.spotify else None))
+    serve(Dashboard(spotify_for_startup(args.spotify)))

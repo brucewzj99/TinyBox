@@ -4,6 +4,8 @@ The firmware advertises as `TinyBox-XXXXXXXX` using a stable ID derived from the
 
 Every write is one ASCII message of at most 20 bytes: H:header, T:title, U:subtitle, A:detail, P:state+three-digit progress (e.g. P:1050). Send in that order, including empty U or A fields. P commits a frame only after all four fields arrive in order within 1.2 seconds. The OLED keeps the previous frame when packets are incomplete. A new H starts a new frame, and disconnect clears pending data. The host limits text to 13 characters for display (header 9). Keep secrets off the display.
 
-Notifications: NEXT, PREV, TOGGLE, REFRESH, PAGE_NEXT, PAGE_PREV, optional trailing NUL. The bridge accepts only these. Spotify commands are ignored outside Spotify mode.
+Button notifications are NEXT, PREV, TOGGLE, REFRESH, PAGE_NEXT and PAGE_PREV with an optional trailing NUL. Spotify controls apply on the Spotify page.
+
+`FRAME_OK` is an optional notification after the firmware draws a complete frame. Android uses it to distinguish a completed GATT write from a displayed frame. The Android app handles the notification locally.
 
 The Android local API uses `GET /packets` for frames and `POST /command` with a body such as `{"command":"PAGE_NEXT"}` for buttons. Both require `Authorization: Bearer <local key>` and the server binds to `127.0.0.1:8765`. A Spotify command deadline returns HTTP 504. A timed-out command may already have reached Spotify, so the bridges leave retry decisions to the user.

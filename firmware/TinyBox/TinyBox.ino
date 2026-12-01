@@ -18,6 +18,7 @@ FrameReceiver receiver;
 char deviceId[9];
 int battery=-1;
 bool dirty=true, lastConnected=false, displayedMusic=false;
+bool receivedPartial=false, acknowledgeFrame=false;
 uint32_t lastPacket=0,lastDraw=0,lastBattery=0,lastButtonChange=0,nextAdvertise=0;
 uint8_t rawButtons=0,stableButtons=0;
 
@@ -84,9 +85,49 @@ void sampleBattery(){
 void lineAt(int x,int y,const char *s,uint8_t color){
   display.fontColor(color,TS_8b_Black);display.setCursor(x,y);display.print(s);
 }
+
+void drawPageIcon(const char *page) {
+  // Each byte represents eight pixels in one row of the OLED icon.
+  static const uint8_t clock[] = {0x3c, 0x42, 0x89, 0x89, 0x8d, 0x81, 0x42, 0x3c};
+  static const uint8_t music[] = {0x06, 0x07, 0x05, 0x04, 0x04, 0x3c, 0x7c, 0x38};
+  static const uint8_t code[] = {0x00, 0x02, 0x24, 0x46, 0x81, 0x62, 0x44, 0x00};
+  static const uint8_t chip[] = {0x24, 0x7e, 0x42, 0xdb, 0xdb, 0x42, 0x7e, 0x24};
+  static const uint8_t pulse[] = {0x00, 0x10, 0x10, 0x29, 0xd6, 0x44, 0x00, 0x00};
+  static const uint8_t link[] = {0x10, 0x18, 0x54, 0x38, 0x38, 0x54, 0x18, 0x10};
+  const uint8_t *rows = pulse;
+  uint8_t color = TS_8b_Green;
+  if (!ble_connection_state) {
+    rows = link;
+    color = TS_8b_Yellow;
+  } else if (strcmp(page, "CLOCK") == 0) rows = clock;
+  else if (strcmp(page, "SPOTIFY") == 0) rows = music;
+  else if (strcmp(page, "CODEX") == 0) rows = code;
+  else if (strcmp(page, "HOST") == 0) rows = chip;
+
+  uint8_t pixels[64];
+  for (uint8_t row = 0; row < 8; ++row) {
+    for (uint8_t column = 0; column < 8; ++column) {
+      pixels[8 * row + column] = (rows[row] & (0x80 >> column)) ? color : TS_8b_Black;
+    }
+  }
+  display.setX(0, 7);
+  display.setY(1, 8);
+  display.startData();
+  display.writeBuffer(pixels, sizeof(pixels));
+  display.endTransfer();
+}
+
 void drawUI(){
   display.clearScreen();
-  lineAt(0,0,ble_connection_state?frame.header:"BLE WAIT",TS_8b_Green);
+  drawPageIcon(frame.header);
+  char heading[sizeof(frame.header)];
+  snprintf(heading, sizeof(heading), "%s", ble_connection_state ? frame.header : "BLE WAIT");
+  size_t length = strlen(heading);
+  for (size_t i = 0; i < length; ++i) {
+    if (heading[i] < ' ' || heading[i] > '~') heading[i] = '?';
+  }
+  while (length && display.getPrintWidth(heading) > 56) heading[--length] = '\0';
+  lineAt(10,0,heading,TS_8b_Green);
   char b[8];if(battery<0)strcpy(b,"--%");else snprintf(b,sizeof(b),"%d%%",battery);
   lineAt(67,0,b,TS_8b_White);
   lineAt(0,13,frame.title,TS_8b_White);
@@ -121,20 +162,34 @@ void loop(){
   if(linkUp!=lastConnected){
     lastConnected=linkUp;
     receiver.reset();
+    receivedPartial = acknowledgeFrame = false;
     showWaiting(linkUp?"Waiting for host":"Disconnected");
     lastPacket=now;
     if (!linkUp) ble_rx_buffer_len = 0;
   }
   if (ble_rx_buffer_len) {
-    if (linkUp && receiver.receive(ble_rx_buffer, ble_rx_buffer_len, now, frame)) {
-      lastPacket = now;
-      dirty = true;
+    if (linkUp) {
+      receivedPartial = true;
+      if (receiver.receive(ble_rx_buffer, ble_rx_buffer_len, now, frame)) {
+        lastPacket = now;
+        receivedPartial = false;
+        acknowledgeFrame = dirty = true;
+      }
     }
     ble_rx_buffer_len = 0;
   }
-  if(linkUp&&now-lastPacket>30000&&strcmp(frame.title,"No bridge data")!=0){
-    receiver.reset();
-    showWaiting("No bridge data");
+  if (linkUp && now - lastPacket > 30000) {
+    if (strcmp(frame.title, "No bridge data") != 0) {
+      receiver.reset();
+      showWaiting("No bridge data");
+      acknowledgeFrame = false;
+    }
+    const char *problem = receivedPartial ? "Partial frames" : "No BLE writes";
+    if (strcmp(frame.detail, problem) != 0) {
+      snprintf(frame.detail, sizeof(frame.detail), "%s", problem);
+      SerialUSB.println(problem);
+      dirty = true;
+    }
   }
   uint8_t buttons=display.getButtons();
   if(buttons!=rawButtons){rawButtons=buttons;lastButtonChange=now;}
@@ -146,5 +201,12 @@ void loop(){
     else if(pressed&TSButtonLowerRight)sendCommand("PAGE_NEXT");
   }
   if(now-lastBattery>=15000){lastBattery=now;sampleBattery();}
-  if(dirty&&now-lastDraw>=150){lastDraw=now;drawUI();}
+  if(dirty&&now-lastDraw>=150){
+    lastDraw=now;
+    drawUI();
+    if (acknowledgeFrame) {
+      acknowledgeFrame = false;
+      sendCommand("FRAME_OK");
+    }
+  }
 }

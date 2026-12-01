@@ -47,24 +47,26 @@ If the COM port is missing, try a data cable and the TinyZero recovery procedure
 
 1. Enable Bluetooth. Disconnect any phone BLE scanner connected to BlueNRG.
 2. Double-click **start-windows.bat**. It creates an isolated virtual environment and installs dependencies.
-3. Choose N for a clock/host dashboard or Y to enable Spotify.
+3. The launcher enables Spotify when `SPOTIPY_CLIENT_ID` and an authorized token cache are available.
 4. The bridge scans for TinyBox and reconnects automatically. Leave the terminal running. Older firmware advertises as BlueNRG.
 
 To target a particular device, run from the terminal:
 
     start-windows.bat --address AA:BB:CC:DD:EE:FF
 
-On macOS or Linux, use sh start-desktop.sh (add --spotify for music); Linux requires a functioning BlueZ BLE stack. These platforms are not yet validated.
+On macOS or Linux, use `sh start-desktop.sh`. Linux requires a functioning BlueZ BLE stack. These platforms are not yet validated.
 
 ## Spotify setup (optional)
 
-Create a personal Web API application at https://developer.spotify.com/dashboard. Use redirect URI **http://127.0.0.1:8888/callback**. Copy the Client ID (not the Client Secret). Spotify Premium and application access are required for playback control. When prompted by the desktop bridge, enter the ID, sign in and authorize via browser. Existing playback on a Spotify Connect device is required. The PKCE cache is stored in backend/.spotify-token-cache; keep it private.
+Create a personal Web API application at https://developer.spotify.com/dashboard. Set **http://127.0.0.1:8888/callback** as the redirect URI and copy the Client ID. Spotify Premium, application access, and playback on a Spotify Connect device are required for playback control. The loopback callback runs during browser authorization. The bridge polls the Spotify Web API during normal use.
 
-To authenticate without connecting BLE:
+Authorize once on the desktop before connecting BLE:
 
-    .venv\Scripts\python.exe desktop/bridge.py --auth-only
+    start-windows.bat --auth-only
 
-Set SPOTIPY_CLIENT_ID to avoid entering it at every launch.
+The Linux/macOS equivalent is `sh start-desktop.sh --auth-only`. This stores the PKCE token cache in `backend/.spotify-token-cache`. Keep that file private.
+
+Set `SPOTIPY_CLIENT_ID` in the environment running the bridge. For example, in Windows Command Prompt use `set "SPOTIPY_CLIENT_ID=your-client-id"` before running `start-windows.bat`. In a Unix shell use `export SPOTIPY_CLIENT_ID="your-client-id"`. Spotify starts automatically with a valid cache. Missing credentials leave the other screens running and `--no-spotify` disables Spotify for a test run. The desktop `--spotify` flag still starts interactive authorization.
 
 ## OnePlus / Android
 
@@ -75,12 +77,19 @@ Use the native Android BLE app and local Python backend, not desktop Bleak insid
 - Clock: local time/date.
 - Spotify: title, artist, progress, previous, play/pause and next.
 - Host: CPU/RAM where psutil works.
-- Status: external JSON feed for Hermes, Codex or other tools. No actual Codex or Hermes collector is bundled yet.
+- Codex: remaining ChatGPT quota and the next reported reset, using the Codex CLI on the bridge host. Opt in through the screen list below.
+- Status: external JSON feed for Hermes or other tools.
 - Battery: approximate LiPo voltage-based percentage on all screens, not a calibrated fuel gauge.
 
 Top-left / top-right = previous / next track on Spotify, previous / next page otherwise. Bottom-left = play/pause on Spotify, refresh otherwise. Bottom-right = next page. Screens rotate every 15 seconds by default.
 
-Copy backend/config.example.json to backend/config.json to customize enabled pages and rotation. For long-lived use lower OLED brightness, turn off when not in use, and avoid leaving static content indefinitely.
+Copy `backend/config.example.json` to `backend/config.json` to customize enabled pages and rotation. The array order is the page order. For example:
+
+    {"screens":["clock","codex","spotify","host","status"],"auto_rotate":true,"rotation_seconds":15}
+
+To use the Codex page, install the [Codex CLI](https://developers.openai.com/codex/cli) on the host running the bridge and sign in with ChatGPT. TinyBox reads quota through the local [Codex app server](https://developers.openai.com/codex/app-server) when the page is shown and refreshes at most once every five minutes. Use `TINYBOX_CODEX_BIN` if the executable is outside the bridge's PATH. Restart the bridge after editing config.
+
+The OLED draws small built-in pixel icons next to the page titles. For long-lived use lower OLED brightness, turn off when not in use, and avoid leaving static content indefinitely.
 
 ## Extend it
 
@@ -93,7 +102,7 @@ Use a current timestamp, not the example. Do not place secrets or private messag
 ## Troubleshooting and security
 
 - BLE device missing: close competing bridges/scanners, check shield stack and power-cycle.
-- BLE connected but stale data: check host process and logs. Android uses a loopback-only authenticated API.
+- **No bridge data** means BLE is connected but the OLED has received no complete frame for 30 seconds. Use the detail on the OLED and the [Android troubleshooting table](docs/android.md#troubleshoot-no-bridge-data) to check the Python API and BLE writes separately.
 - Spotify 401/403: check app access, Premium and scopes; reauthorize if needed. 429: allow rate-limit backoff. If a control times out, check playback before pressing again.
 - The BLE UART itself has no cryptographic authentication. Use on trusted premises; stop the bridge when not needed. Anyone nearby may connect to an unoccupied shield. Never send credentials over BLE.
 - Battery voltage must be checked against a multimeter for your revision; USB charging affects readings.
