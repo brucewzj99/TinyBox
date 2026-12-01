@@ -1,8 +1,10 @@
 import sys
 import unittest
 from pathlib import Path
+from threading import Event
+from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
-from dashboard import Dashboard, frame, spotify_frame
+from dashboard import Dashboard, SpotifyCommandTimeout, frame, spotify_frame
 
 class TestDashboard(unittest.TestCase):
     def test_frame_bounds(self):
@@ -21,4 +23,64 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(d.packets()[0],"H:CLOCK")
     def test_invalid_command(self):
         with self.assertRaises(ValueError):Dashboard(settings={}).command("invalid")
+
+
+class TestSpotifyWorker(unittest.TestCase):
+    def setUp(self):
+        self.spotify = Mock(requests_timeout=8)
+        self.spotify.current_playback.return_value = {"is_playing": True, "item": {"name": "Song"}}
+        self.dashboard = Dashboard(self.spotify, {"screens": ["spotify", "clock"], "auto_rotate": False})
+        self.addCleanup(self.dashboard.spotify_worker.shutdown, wait=True)
+        self.started = Event()
+        self.resume = Event()
+        self.addCleanup(self.resume.set)
+
+    def slow_playback(self):
+        self.started.set()
+        self.resume.wait(2)
+        return {"is_playing": True, "item": {"name": "Song"}}
+
+    def test_slow_fetch_allows_page_navigation_and_display_updates(self):
+        self.spotify.current_playback.side_effect = self.slow_playback
+        self.assertEqual(self.dashboard.packets()[1], "T:Loading...")
+        self.assertTrue(self.started.wait(1))
+        self.dashboard.command("PAGE_NEXT")
+        self.assertEqual(self.dashboard.packets()[0], "H:CLOCK")
+        self.resume.set()
+        self.dashboard.refresh_future.result(timeout=1)
+        self.dashboard.command("PAGE_PREV")
+        self.assertEqual(self.dashboard.packets()[1], "T:Song")
+
+    def test_queued_command_expires_while_refresh_is_running(self):
+        self.spotify.current_playback.side_effect = self.slow_playback
+        self.dashboard.packets()
+        self.assertTrue(self.started.wait(1))
+        with patch("dashboard.SPOTIFY_COMMAND_TIMEOUT", .05):
+            with self.assertRaisesRegex(SpotifyCommandTimeout, "before execution"):
+                self.dashboard.command("NEXT")
+        self.assertTrue(self.dashboard.command_future.cancelled())
+        self.resume.set()
+        self.dashboard.refresh_future.result(timeout=1)
+        self.spotify.next_track.assert_not_called()
+
+    def test_toggle_does_not_send_a_late_playback_write(self):
+        self.spotify.current_playback.side_effect = self.slow_playback
+        with patch("dashboard.SPOTIFY_COMMAND_TIMEOUT", .2):
+            with self.assertRaisesRegex(SpotifyCommandTimeout, "result unknown"):
+                self.dashboard.command("TOGGLE")
+        self.assertTrue(self.started.is_set())
+        self.resume.set()
+        with self.assertRaises(SpotifyCommandTimeout):
+            self.dashboard.command_future.result(timeout=1)
+        self.spotify.pause_playback.assert_not_called()
+        self.spotify.start_playback.assert_not_called()
+
+    def test_toggle_applies_one_write_and_preserves_request_timeout(self):
+        self.dashboard.command("TOGGLE")
+        self.spotify.current_playback.assert_called_once_with()
+        self.spotify.pause_playback.assert_called_once_with()
+        self.spotify.start_playback.assert_not_called()
+        self.assertEqual(self.spotify.requests_timeout, 8)
+
+
 if __name__=="__main__":unittest.main()

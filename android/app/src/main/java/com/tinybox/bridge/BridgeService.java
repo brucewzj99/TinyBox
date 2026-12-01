@@ -2,6 +2,9 @@ package com.tinybox.bridge;
 
 import android.app.*;
 import android.bluetooth.*;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
 import android.content.*;
 import android.os.*;
 import android.util.Log;
@@ -21,21 +24,28 @@ public class BridgeService extends Service {
         CCC=UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     static final Set<String> COMMANDS=new HashSet<>(Arrays.asList("NEXT","PREV","TOGGLE","REFRESH","PAGE_NEXT","PAGE_PREV"));
     final Handler h=new Handler(Looper.getMainLooper());
+    final DisplayScanner scanner = new DisplayScanner();
     final ScheduledExecutorService io=Executors.newSingleThreadScheduledExecutor();
+    final ExecutorService commands = Executors.newSingleThreadExecutor();
     final Semaphore commandSlots=new Semaphore(8);
     final ArrayDeque<byte[]> queue=new ArrayDeque<>();
     BluetoothGatt gatt;BluetoothGattCharacteristic write,notify;
     volatile boolean ready=false,stopped=false;
     volatile int generation=0;
     boolean writing=false,response=true;
-    String mac,key,status="Starting";
-    final Runnable connectTask=()->connect(), timeout=()->fail("Bluetooth timeout"), nextTask=()->next();
+    String mac, deviceName, key,status="Starting";
+    final Runnable connectTask=()->connect(), timeout=()->fail("Bluetooth timeout");
+    final Runnable nextTask = () -> {
+        writing = false;
+        next();
+    };
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
         super.onCreate();
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL,"TinyBox connection",NotificationManager.IMPORTANCE_LOW));
         SharedPreferences p=getSharedPreferences("bridge",MODE_PRIVATE);mac=p.getString("mac","");key=p.getString("key","");
+        deviceName = p.getString("name", "");
         try{startForeground(42,notification());}catch(SecurityException e){Log.w(TAG,"Bluetooth permission required");stopSelf();return;}
         if(!BluetoothAdapter.checkBluetoothAddress(mac)||key.isEmpty()){stopSelf();return;}
         connect();io.scheduleWithFixedDelay(this::poll,0,3,TimeUnit.SECONDS);
@@ -53,12 +63,44 @@ public class BridgeService extends Service {
         try{
             BluetoothAdapter adapter=getSystemService(BluetoothManager.class).getAdapter();
             if(adapter==null||!adapter.isEnabled()){fail("Turn on Bluetooth");return;}
-            status("Connecting to TinyBox");gatt=adapter.getRemoteDevice(mac).connectGatt(this,false,callback,BluetoothDevice.TRANSPORT_LE);
-            if(gatt==null){fail("Cannot connect");return;}arm(20000);
+            status("Looking for TinyBox");
+            ScanFilter.Builder filter = new ScanFilter.Builder();
+            if (DisplayScanner.hasBoardId(deviceName)) filter.setDeviceName(deviceName);
+            else filter.setDeviceAddress(mac);
+            scanner.start(adapter, Collections.singletonList(filter.build()), ScanSettings.SCAN_MODE_LOW_POWER, new DisplayScanner.Listener() {
+                @Override public void found(ScanResult result) {
+                    scanner.stop();
+                    connectDevice(result.getDevice());
+                }
+
+                @Override public void finished(String error) {
+                    // Older Android versions may suspend location-based BLE scans
+                    // in the background. Try the last observed address there.
+                    if (Build.VERSION.SDK_INT < 31) connectDevice(adapter.getRemoteDevice(mac));
+                    else fail(error == null ? "TinyBox out of range; retrying" : error);
+                }
+            });
         }catch(Exception e){fail("Connection error: "+e.getClass().getSimpleName());}
+    }
+
+    void connectDevice(BluetoothDevice device) {
+        try {
+            status("Connecting to TinyBox");
+            gatt = device.connectGatt(this, false, callback, BluetoothDevice.TRANSPORT_LE);
+            if (gatt == null) {
+                fail("Cannot connect");
+                return;
+            }
+            mac = device.getAddress();
+            getSharedPreferences("bridge", MODE_PRIVATE).edit().putString("mac", mac).apply();
+            arm(20000);
+        } catch (SecurityException | IllegalArgumentException e) {
+            fail("Connection error: " + e.getClass().getSimpleName());
+        }
     }
     void arm(long ms){h.removeCallbacks(timeout);h.postDelayed(timeout,ms);}
     void closeGatt(){
+        scanner.stop();
         ready=false;generation++;writing=false;queue.clear();write=null;notify=null;
         h.removeCallbacks(timeout);h.removeCallbacks(nextTask);
         BluetoothGatt old=gatt;gatt=null;
@@ -83,16 +125,25 @@ public class BridgeService extends Service {
             response=(write.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)!=0;
             BluetoothGattDescriptor d=notify.getDescriptor(CCC);
             if(d==null||!g.setCharacteristicNotification(notify,true)){fail("Notifications unavailable");return;}
-            arm(8000);d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);if(!g.writeDescriptor(d))fail("Notification setup failed");
+            arm(8000);
+            byte[] enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE;
+            boolean accepted;
+            if (Build.VERSION.SDK_INT >= 33) {
+                accepted = g.writeDescriptor(d, enable) == BluetoothStatusCodes.SUCCESS;
+            } else {
+                d.setValue(enable);
+                accepted = g.writeDescriptor(d);
+            }
+            if (!accepted) fail("Notification setup failed");
         });}
         @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int code){h.post(()->{
             if(g!=gatt)return;if(code!=BluetoothGatt.GATT_SUCCESS){fail("Notification subscription failed");return;}
             h.removeCallbacks(timeout);ready=true;status("Bluetooth connected; waiting for data");
         });}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int code){h.post(()->{
-            if(g!=gatt||!writing||!response)return;
+            if(g!=gatt||!writing||c!=write)return;
             if(code!=BluetoothGatt.GATT_SUCCESS){fail("BLE write failed");return;}
-            h.removeCallbacks(timeout);writing=false;h.postDelayed(nextTask,150);
+            h.removeCallbacks(timeout);h.postDelayed(nextTask,150);
         });}
         @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){byte[] b=c.getValue();if(b!=null)incoming(g,b.clone());}
         @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] b){incoming(g,b.clone());}
@@ -102,10 +153,21 @@ public class BridgeService extends Service {
         h.post(()->{
             if(stopped||g!=gatt||!ready||!COMMANDS.contains(cmd)||!commandSlots.tryAcquire())return;
             final int epoch=generation;
-            io.execute(()->{try{
-                if(stopped||!ready||epoch!=generation)return;
-                JSONObject b=new JSONObject();b.put("command",cmd);request("/command",b);poll();
-            }catch(Exception e){h.post(()->status("Backend command error"));Log.w(TAG,"Command failed: "+e.getClass().getSimpleName());}
+            final long expires = SystemClock.elapsedRealtime() + 8000;
+            commands.execute(()->{try{
+                if(stopped||!ready||epoch!=generation||SystemClock.elapsedRealtime()>=expires)return;
+                JSONObject b=new JSONObject();b.put("command",cmd);request("/command",b);
+                h.post(() -> {
+                    if (!stopped && ready && epoch == generation) io.execute(this::poll);
+                });
+            }catch(Exception e){
+                h.post(() -> {
+                    if (ready && epoch == generation) {
+                        status(e instanceof SocketTimeoutException ? "Command timed out; check playback" : "Backend command error");
+                    }
+                });
+                Log.w(TAG,"Command failed: "+e.getClass().getSimpleName());
+            }
             finally{commandSlots.release();}});
         });
     }
@@ -117,7 +179,9 @@ public class BridgeService extends Service {
                 c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
                 try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
             }
-            if(c.getResponseCode()!=200)throw new IOException("HTTP "+c.getResponseCode());
+            int statusCode = c.getResponseCode();
+            if (statusCode == 504) throw new SocketTimeoutException("Command deadline exceeded");
+            if (statusCode != 200) throw new IOException("HTTP " + statusCode);
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] b=new byte[1024];int n;
                 while((n=in.read(b))!=-1){out.write(b,0,n);if(out.size()>8192)throw new IOException("Response too large");}
@@ -149,15 +213,21 @@ public class BridgeService extends Service {
         if(b==null){status("Connected; display updated");return;}
         try{
             writing=true;
-            write.setWriteType(response?BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT:BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
-            write.setValue(b);
-            if(!gatt.writeCharacteristic(write)){fail("BLE write rejected");return;}
-            if(response)arm(5000);
-            else{
-                final int epoch=generation;
-                h.postDelayed(()->{if(ready&&epoch==generation&&!response){writing=false;next();}},150);
+            int type = response ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
+            boolean accepted;
+            if (Build.VERSION.SDK_INT >= 33) {
+                accepted = gatt.writeCharacteristic(write, b, type) == BluetoothStatusCodes.SUCCESS;
+            } else {
+                write.setWriteType(type);
+                write.setValue(b);
+                accepted = gatt.writeCharacteristic(write);
             }
+            if (!accepted) {
+                fail("BLE write rejected");
+                return;
+            }
+            arm(5000);
         }catch(Exception e){fail("BLE write error");}
     }
-    @Override public void onDestroy(){stopped=true;h.removeCallbacksAndMessages(null);closeGatt();io.shutdownNow();stopForeground(true);super.onDestroy();}
+    @Override public void onDestroy(){stopped=true;h.removeCallbacksAndMessages(null);closeGatt();commands.shutdownNow();io.shutdownNow();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
 }

@@ -39,7 +39,7 @@ With the power off and USB disconnected, align the keyed/marked stacking connect
        python firmware/prepare.py
 
    Or copy the UART.ino tab from the official STBLE UARTPassThrough example into firmware/TinyBox. The upstream companion file is fetched separately rather than relicensed here.
-7. Open firmware/TinyBox/TinyBox.ino. Verify both TinyBox and UART tabs appear. Click Verify then Upload. OLED should show BLE WAIT.
+7. Open firmware/TinyBox/TinyBox.ino. Verify the TinyBox and UART tabs appear. Click Verify then Upload. The OLED should show BLE WAIT and the ID you can use to select this display on Android.
 
 If the COM port is missing, try a data cable and the TinyZero recovery procedure (hold the underside button while switching on). Do not burn a new bootloader for ordinary uploads.
 
@@ -48,7 +48,7 @@ If the COM port is missing, try a data cable and the TinyZero recovery procedure
 1. Enable Bluetooth. Disconnect any phone BLE scanner connected to BlueNRG.
 2. Double-click **start-windows.bat**. It creates an isolated virtual environment and installs dependencies.
 3. Choose N for a clock/host dashboard or Y to enable Spotify.
-4. The bridge scans for BlueNRG and reconnects automatically. Leave the terminal running.
+4. The bridge scans for TinyBox and reconnects automatically. Leave the terminal running. Older firmware advertises as BlueNRG.
 
 To target a particular device, run from the terminal:
 
@@ -94,7 +94,7 @@ Use a current timestamp, not the example. Do not place secrets or private messag
 
 - BLE device missing: close competing bridges/scanners, check shield stack and power-cycle.
 - BLE connected but stale data: check host process and logs. Android uses a loopback-only authenticated API.
-- Spotify 401/403: check app access, Premium and scopes; reauthorize if needed. 429: allow rate-limit backoff.
+- Spotify 401/403: check app access, Premium and scopes; reauthorize if needed. 429: allow rate-limit backoff. If a control times out, check playback before pressing again.
 - The BLE UART itself has no cryptographic authentication. Use on trusted premises; stop the bridge when not needed. Anyone nearby may connect to an unoccupied shield. Never send credentials over BLE.
 - Battery voltage must be checked against a multimeter for your revision; USB charging affects readings.
 - No direct internet access on the TinyZero. A powered host within BLE range is always required.
@@ -105,4 +105,4 @@ PhoneBox by ersinkoc is the inspiration for the modular dashboard concept. TinyC
 
 ## Development
 
-Run tests with python -m unittest discover -s tests. Firmware, Android and end-to-end hardware validation remain release gates.
+Run Python tests with `python -m unittest discover -s tests`. GitHub Actions runs the frame parser regression test, compiles the TinyZero firmware, and provides an Android debug APK. End-to-end hardware validation remains a release gate.

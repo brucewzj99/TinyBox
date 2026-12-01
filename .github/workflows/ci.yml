@@ -15,6 +15,45 @@ jobs:
           python-version: '3.11'
       - run: python -m compileall -q backend desktop firmware tests
       - run: python -m unittest discover -s tests -v
+  firmware:
+    runs-on: ubuntu-latest
+    env:
+      TINY_BOARD_INDEX: https://files.tinycircuits.com/ArduinoBoards/package_tinycircuits_index.json
+      STBLE_REVISION: 2dcc1d42c2e63ca9d489355665cf2769600d94d8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          g++ -std=c++11 -Wall -Wextra -Werror tests/test_firmware_frame.cpp -o "$RUNNER_TEMP/test-tinybox-frame"
+          "$RUNNER_TEMP/test-tinybox-frame"
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: '1.6.0'
+      - name: Install Arduino dependencies
+        env:
+          ARDUINO_DIRECTORIES_USER: ${{ runner.temp }}/arduino
+        run: |
+          arduino-cli core update-index --additional-urls "$TINY_BOARD_INDEX"
+          arduino-cli core install TinyCircuits:samd@1.1.0 --additional-urls "$TINY_BOARD_INDEX"
+          arduino-cli lib install TinyScreen@1.1.0
+      - name: Build TinyZero firmware
+        env:
+          ARDUINO_DIRECTORIES_USER: ${{ runner.temp }}/arduino
+        run: |
+          stble_zip="$RUNNER_TEMP/STBLE.zip"
+          curl -fsSL "https://raw.githubusercontent.com/TinyCircuits/TinyCircuits-TinyShield-BLE-ASD2116/$STBLE_REVISION/examples/STBLE.zip" -o "$stble_zip"
+          echo "87fdeca756b3627a174a9f6d92d678694e45cb36c8f4a0671c317fc408cbe7bf  $stble_zip" | sha256sum -c -
+          mkdir -p "$ARDUINO_DIRECTORIES_USER/libraries"
+          unzip -q "$stble_zip" -d "$ARDUINO_DIRECTORIES_USER/libraries"
+          python firmware/prepare.py
+          arduino-cli compile --fqbn TinyCircuits:samd:tinyzero --output-dir "$RUNNER_TEMP/tinybox-firmware" firmware/TinyBox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TinyBox-TinyZero
+          path: ${{ runner.temp }}/tinybox-firmware/TinyBox.ino.bin
+          if-no-files-found: error
   android:
     runs-on: ubuntu-latest
     steps:
@@ -24,6 +63,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:

@@ -1,10 +1,12 @@
 """Shared dashboard and Spotify integration. No Bluetooth dependencies."""
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 import datetime as dt
 import json
 import os
 from pathlib import Path
 import secrets
 import textwrap
+from threading import Lock
 import time
 import unicodedata
 
@@ -14,6 +16,11 @@ CACHE = ROOT / ".spotify-token-cache"
 SCOPES = "user-read-playback-state user-read-currently-playing user-modify-playback-state"
 REDIRECT = "http://127.0.0.1:8888/callback"
 COMMANDS = {"NEXT","PREV","TOGGLE","REFRESH","PAGE_NEXT","PAGE_PREV"}
+SPOTIFY_COMMAND_TIMEOUT = 8
+
+
+class SpotifyCommandTimeout(RuntimeError):
+    pass
 
 def clean(value):
     return " ".join(unicodedata.normalize("NFKD", str(value or "")).encode("ascii","ignore").decode().split())
@@ -48,7 +55,7 @@ def spotify_auth(interactive=False):
     if not cid: raise RuntimeError("Set SPOTIPY_CLIENT_ID.")
     if os.name!="nt": os.umask(0o077)
     cache=CacheFileHandler(cache_path=str(CACHE))
-    oauth=SpotifyPKCE(client_id=cid, redirect_uri=REDIRECT, scope=SCOPES, state=secrets.token_urlsafe(24),cache_handler=cache,open_browser=interactive)
+    oauth=SpotifyPKCE(client_id=cid, redirect_uri=REDIRECT, scope=SCOPES, state=secrets.token_urlsafe(24),cache_handler=cache,open_browser=interactive,requests_timeout=4)
     if not interactive and not oauth.validate_token(cache.get_cached_token()):
         raise RuntimeError("No valid Spotify cache. Authorize on PC and transfer cache privately.")
     if interactive: oauth.get_access_token()
@@ -64,31 +71,54 @@ class Dashboard:
         self.interval=max(5,int(settings.get("rotation_seconds",15)))
         self.rotate=settings.get("auto_rotate",True)
         self.index=0;self.changed=time.monotonic();self.state=None;self.fetched=0;self.retry=0;self.error=False
+        self.lock = Lock()
+        self.spotify_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tinybox-spotify") if spotify else None
+        self.refresh_future = self.command_future = None
     @property
     def page(self): return self.pages[self.index]
     def move(self,direction):
         self.index=(self.index+direction)%len(self.pages);self.changed=time.monotonic()
-    def fetch(self):
-        now=time.monotonic()
-        if not self.spotify or now<self.retry or (self.state is not None and now-self.fetched<5): return
+    def spotify_error(self, error, minimum_delay):
         try:
-            self.state=self.spotify.current_playback() or {};self.fetched=now;self.error=False
+            delay = max(minimum_delay, int((getattr(error, "headers", None) or {}).get("Retry-After", minimum_delay)))
+        except (ValueError, TypeError):
+            delay = minimum_delay
+        with self.lock:
+            self.error = True
+            self.retry = time.monotonic() + delay
+
+    def fetch(self):
+        try:
+            state = self.spotify.current_playback() or {}
         except Exception as e:
-            self.state=None;self.error=True
-            try: delay=max(10,int((getattr(e,"headers",None) or {}).get("Retry-After",10)))
-            except (ValueError,TypeError): delay=10
-            self.retry=now+delay
+            self.spotify_error(e, 10)
             print("Spotify fetch failed:",type(e).__name__,flush=True)
+            return
+        with self.lock:
+            self.state = state
+            self.fetched = time.monotonic()
+            self.error = False
+
     def packets(self):
-        if self.rotate and time.monotonic()-self.changed>=self.interval:self.move(1)
-        if self.page=="clock":
+        with self.lock:
+            now = time.monotonic()
+            if self.rotate and now - self.changed >= self.interval:
+                self.move(1)
+            page = self.page
+            if page == "spotify":
+                if (now >= self.retry and (self.state is None or now - self.fetched >= 5)
+                        and (self.refresh_future is None or self.refresh_future.done())
+                        and (self.command_future is None or self.command_future.done())):
+                    self.refresh_future = self.spotify_worker.submit(self.fetch)
+                if self.error:
+                    return frame("SPOTIFY", "API unavailable", "Check host")
+                if self.state is None:
+                    return frame("SPOTIFY", "Loading...")
+                return spotify_frame(self.state)
+        if page=="clock":
             now=dt.datetime.now().astimezone()
             return frame("CLOCK",now.strftime("%H:%M:%S"),now.strftime("%a %d %b"),"Local time")
-        if self.page=="spotify":
-            self.fetch()
-            if self.error:return frame("SPOTIFY","API unavailable","Check host")
-            return spotify_frame(self.state)
-        if self.page=="host":
+        if page=="host":
             try:
                 import psutil
                 return frame("HOST",f"CPU {psutil.cpu_percent()}%",f"RAM {psutil.virtual_memory().percent}%", "Host online")
@@ -103,21 +133,59 @@ class Dashboard:
         return frame("STATUS","TinyBox online","No status feed","Host running")
     def command(self,cmd):
         if cmd not in COMMANDS:raise ValueError("Unsupported command")
-        if cmd=="PAGE_NEXT":self.move(1);return
-        if cmd=="PAGE_PREV":self.move(-1);return
-        if cmd=="REFRESH":self.fetched=0;return
-        if self.page!="spotify" or not self.spotify:return
-        if time.monotonic()<self.retry:raise RuntimeError("Spotify cooldown")
+        with self.lock:
+            if cmd in ("PAGE_NEXT", "PAGE_PREV"):
+                self.move(1 if cmd == "PAGE_NEXT" else -1)
+                return
+            if cmd == "REFRESH":
+                self.fetched = 0
+                return
+            if self.page != "spotify" or not self.spotify:
+                return
+            if time.monotonic() < self.retry:
+                raise RuntimeError("Spotify cooldown")
+            if self.command_future is not None and not self.command_future.done():
+                raise RuntimeError("Spotify command in progress")
+            deadline = time.monotonic() + SPOTIFY_COMMAND_TIMEOUT
+            future = self.spotify_worker.submit(self.playback_command, cmd, deadline)
+            self.command_future = future
         try:
-            if cmd=="NEXT":self.spotify.next_track()
-            elif cmd=="PREV":self.spotify.previous_track()
-            elif cmd=="TOGGLE":
-                if (self.spotify.current_playback() or {}).get("is_playing"):self.spotify.pause_playback()
-                else:self.spotify.start_playback()
-            self.fetched=0
-        except Exception as e:
-            self.error=True
-            try: delay=max(5,int((getattr(e,"headers",None) or {}).get("Retry-After",5)))
-            except (ValueError,TypeError):delay=5
-            self.retry=time.monotonic()+delay
+            future.result(timeout=max(0, deadline - time.monotonic()))
+        except FutureTimeout:
+            message = "Spotify command expired before execution" if future.cancel() else "Spotify command timed out; result unknown"
+            raise SpotifyCommandTimeout(message) from None
+
+    def spotify_call(self, method, deadline):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SpotifyCommandTimeout("Spotify command expired")
+        original_timeout = self.spotify.requests_timeout
+        self.spotify.requests_timeout = min(original_timeout, remaining)
+        try:
+            return method()
+        finally:
+            self.spotify.requests_timeout = original_timeout
+
+    def playback_command(self, cmd, deadline):
+        with self.lock:
+            if time.monotonic() < self.retry:
+                raise RuntimeError("Spotify cooldown")
+        try:
+            if cmd == "NEXT":
+                method = self.spotify.next_track
+            elif cmd == "PREV":
+                method = self.spotify.previous_track
+            else:
+                state = self.spotify_call(self.spotify.current_playback, deadline) or {}
+                method = self.spotify.pause_playback if state.get("is_playing") else self.spotify.start_playback
+            self.spotify_call(method, deadline)
+        except SpotifyCommandTimeout:
             raise
+        except Exception as e:
+            self.spotify_error(e, 5)
+            raise
+        finally:
+            # A timed-out provider write may still have succeeded. Fetch state
+            # again when possible, without repeating the command.
+            with self.lock:
+                self.fetched = 0

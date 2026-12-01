@@ -20,11 +20,20 @@ If running inside proot, verify loopback is shared with Android. Do not bind to 
 
 ## Android app
 
-Build the companion project under android/ using Android Studio or the GitHub Actions APK artifact once the build is green. Download and extract the artifact ZIP. Install the debug APK from a trusted build using adb install -r PATH_TO_APK.
+Build the companion project under android/ using Android Studio, or download **TinyBox-Android-debug** from the GitHub Actions run for the same revision as the firmware and backend. Extract the artifact ZIP and install the debug APK using `adb install -r PATH_TO_APK`.
 
 If the phone's LCD is faulty, use https://github.com/Genymobile/scrcpy after USB debugging has been authorized. Check adb devices first. An unauthorized device requires approval on the handset; no bypass is provided.
 
-Turn on Bluetooth, stop the PC bridge and disconnect scanners. Find the BLE address from the PC bridge's Connected line or nRF Connect on Android. Enter it and the local bridge key into TinyBox. Approve Bluetooth and notification permissions and tap Start. Check the persistent notification and OLED. If address changes after a power cycle, rescan and update it.
+1. Turn on Bluetooth, stop the PC bridge and disconnect any BLE scanners already connected to the shield.
+2. Open TinyBox and tap **Scan for TinyBox**. Grant Nearby Devices access on Android 12 or later. On Android 8–11, BLE scanning requires location permission and Location enabled.
+3. Select the `TinyBox-XXXXXXXX` entry with the ID shown on the OLED. The service can rediscover that ID if the Bluetooth address changes. Older firmware appears as BlueNRG and reconnects by address.
+4. Enter the local bridge key and tap **Save and start**. Allow notifications so you can see connection status. The OLED should show the clock within a few seconds of connecting.
+
+On Android 8–11 the service can try the last known address when the OS restricts background scanning. If an older phone cannot reconnect after an address change, scan again with the app open.
+
+## Hardware smoke test
+
+With Spotify off, confirm the OLED shows the clock and that the buttons change pages. Lock the phone and check that frames keep arriving. Power-cycle the TinyZero and verify the bridge reconnects to the same display. Stop and restart the Python backend and check that the OLED recovers without relaunching the APK. After a phone reboot, start the backend and the APK service again before testing BLE.
 
 ## Enable Spotify
 
@@ -35,6 +44,8 @@ Use the PC authorization flow documented in README. Copy backend/.spotify-token-
     .venv/bin/python backend/tinybox.py --spotify
 
 Stop the existing backend before launching this one. If the cache is invalid, authorize on the PC again. The same developer application and Client ID must be used.
+
+Check play/pause, previous and next with an active Spotify Connect device. The backend waits up to eight seconds for the result of a Spotify command. If a command times out, check playback before pressing again.
 
 ## Persistent service
 

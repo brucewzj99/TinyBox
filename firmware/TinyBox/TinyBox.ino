@@ -4,19 +4,63 @@
 #include <Wire.h>
 #include <STBLE.h>
 #include <TinyScreen.h>
-#include <stdlib.h>
 #include <string.h>
+#include "Frame.h"
 #define BLE_DEBUG false
 #define SerialMonitorInterface SerialUSB
 #define PIPE_UART_OVER_BTLE_UART_TX_TX 0
 uint8_t ble_rx_buffer[21], ble_rx_buffer_len=0, ble_connection_state=0;
+extern volatile uint8_t set_connectable;
+extern int connected;
 TinyScreen display(TinyScreenDefault);
-char header[19]="TINYBOX", title[19]="Waiting for host", subtitle[19]="", detail[19]="";
-int progress=0, battery=-1;
-bool playing=false, dirty=true, lastConnected=false;
-uint32_t lastPacket=0,lastDraw=0,lastBattery=0,lastButtonChange=0;
+Frame frame;
+FrameReceiver receiver;
+char deviceId[9];
+int battery=-1;
+bool dirty=true, lastConnected=false, displayedMusic=false;
+uint32_t lastPacket=0,lastDraw=0,lastBattery=0,lastButtonChange=0,nextAdvertise=0;
 uint8_t rawButtons=0,stableButtons=0;
-void copyText(char *dest,const char *src){snprintf(dest,19,"%s",src);}
+
+void initDeviceId() {
+  // SAM D21 factory serial words. Advertise a short derived ID for reconnects.
+  const uintptr_t addresses[] = {0x0080A00C, 0x0080A040, 0x0080A044, 0x0080A048};
+  uint32_t id = 2166136261UL;
+  for (uintptr_t address : addresses) {
+    uint32_t word = *reinterpret_cast<const volatile uint32_t *>(address);
+    for (uint8_t i = 0; i < 4; ++i) {
+      id = (id ^ (word & 0xff)) * 16777619UL;
+      word >>= 8;
+    }
+  }
+  snprintf(deviceId, sizeof(deviceId), "%08lX", static_cast<unsigned long>(id));
+}
+
+void pollBle() {
+  HCI_Process();
+  ble_connection_state = connected;
+  const uint32_t now = millis();
+  if (!set_connectable || (nextAdvertise && static_cast<int32_t>(now - nextAdvertise) < 0)) return;
+
+  char name[18] = {AD_TYPE_COMPLETE_LOCAL_NAME};
+  snprintf(name + 1, sizeof(name) - 1, "TinyBox-%s", deviceId);
+  hci_le_set_scan_resp_data(0, nullptr);
+  const tBleStatus status = aci_gap_set_discoverable(
+      ADV_IND, 80, 160, STATIC_RANDOM_ADDR, NO_WHITE_LIST_USE,
+      strlen(name), name, 0, nullptr, 0, 0);
+  if (status == BLE_STATUS_SUCCESS) {
+    set_connectable = 0;
+    nextAdvertise = 0;
+  } else {
+    nextAdvertise = now + 1000;
+  }
+}
+
+void showWaiting(const char *message) {
+  frame = Frame{};
+  snprintf(frame.title, sizeof(frame.title), "%s", message);
+  snprintf(frame.subtitle, sizeof(frame.subtitle), "ID: %s", deviceId);
+  dirty = true;
+}
 void sampleBattery(){
   analogRead(A4);
   uint32_t sum=0;
@@ -42,34 +86,19 @@ void lineAt(int x,int y,const char *s,uint8_t color){
 }
 void drawUI(){
   display.clearScreen();
-  lineAt(0,0,ble_connection_state?header:"BLE WAIT",TS_8b_Green);
+  lineAt(0,0,ble_connection_state?frame.header:"BLE WAIT",TS_8b_Green);
   char b[8];if(battery<0)strcpy(b,"--%");else snprintf(b,sizeof(b),"%d%%",battery);
   lineAt(67,0,b,TS_8b_White);
-  lineAt(0,13,title,TS_8b_White);
-  lineAt(0,24,subtitle,TS_8b_White);
-  lineAt(0,35,detail,TS_8b_White);
-  if(strcmp(header,"SPOTIFY")==0){
+  lineAt(0,13,frame.title,TS_8b_White);
+  lineAt(0,24,frame.subtitle,TS_8b_White);
+  lineAt(0,35,frame.detail,TS_8b_White);
+  displayedMusic = strcmp(frame.header, "SPOTIFY") == 0;
+  if(displayedMusic){
     display.drawRect(1,47,94,4,TSRectangleFilled,TS_8b_Gray);
-    if(progress>0)display.drawRect(1,47,94*progress/100,4,TSRectangleFilled,TS_8b_Green);
-    lineAt(0,54,"<",TS_8b_White);lineAt(19,54,playing?"PAUSE":"PLAY",TS_8b_Green);lineAt(85,54,">",TS_8b_White);
+    if(frame.progress>0)display.drawRect(1,47,max(1,94*frame.progress/100),4,TSRectangleFilled,TS_8b_Green);
+    lineAt(0,54,"<",TS_8b_White);lineAt(19,54,frame.playing?"PAUSE":"PLAY",TS_8b_Green);lineAt(85,54,">",TS_8b_White);
   }else lineAt(0,54,"<  PAGE  >",TS_8b_Gray);
   dirty=false;
-}
-void receivePacket(){
-  if(!ble_rx_buffer_len)return;
-  char msg[21];size_t n=min((size_t)ble_rx_buffer_len,(size_t)20);
-  memcpy(msg,ble_rx_buffer,n);msg[n]=0;ble_rx_buffer_len=0;
-  if(n<2||msg[1]!=':')return;
-  char *v=msg+2;
-  switch(msg[0]){
-    case 'H':copyText(header,v);break;
-    case 'T':copyText(title,v);break;
-    case 'U':copyText(subtitle,v);break;
-    case 'A':copyText(detail,v);break;
-    case 'P':if(strlen(v)<4)return;playing=*v=='1';progress=constrain(atoi(v+1),0,100);dirty=true;break;
-    default:return;
-  }
-  lastPacket=millis();
 }
 void sendCommand(const char *cmd){
   if(!ble_connection_state)return;
@@ -79,27 +108,41 @@ void sendCommand(const char *cmd){
 void setup(){
   SerialUSB.begin(9600);Wire.begin();display.begin();display.setBrightness(5);
   display.setFont(thinPixel7_10ptFontInfo);analogReadResolution(12);pinMode(A4,INPUT);
+  initDeviceId();
+  showWaiting("Waiting for host");
   sampleBattery();drawUI();BLEsetup();
+  // STBLE's ISR performs SPI transfers. HCI_Process and HCI requests poll
+  // the same IRQ line, so leave transfers on the main loop with OLED access.
+  detachInterrupt(digitalPinToInterrupt(BNRG_SPI_EXTI_PIN));
 }
 void loop(){
-  aci_loop();
-  uint32_t now=millis();bool connected=ble_connection_state!=0;
-  if(connected!=lastConnected){
-    lastConnected=connected;copyText(header,"TINYBOX");copyText(title,connected?"Waiting for host":"Disconnected");
-    subtitle[0]=detail[0]=0;progress=0;playing=false;lastPacket=now;dirty=true;
+  pollBle();
+  uint32_t now=millis();bool linkUp=ble_connection_state!=0;
+  if(linkUp!=lastConnected){
+    lastConnected=linkUp;
+    receiver.reset();
+    showWaiting(linkUp?"Waiting for host":"Disconnected");
+    lastPacket=now;
+    if (!linkUp) ble_rx_buffer_len = 0;
   }
-  receivePacket();
-  if(connected&&now-lastPacket>30000&&strcmp(title,"No bridge data")!=0){
-    copyText(header,"TINYBOX");copyText(title,"No bridge data");subtitle[0]=detail[0]=0;dirty=true;
+  if (ble_rx_buffer_len) {
+    if (linkUp && receiver.receive(ble_rx_buffer, ble_rx_buffer_len, now, frame)) {
+      lastPacket = now;
+      dirty = true;
+    }
+    ble_rx_buffer_len = 0;
+  }
+  if(linkUp&&now-lastPacket>30000&&strcmp(frame.title,"No bridge data")!=0){
+    receiver.reset();
+    showWaiting("No bridge data");
   }
   uint8_t buttons=display.getButtons();
   if(buttons!=rawButtons){rawButtons=buttons;lastButtonChange=now;}
   if(now-lastButtonChange>=35&&stableButtons!=rawButtons){
     uint8_t pressed=rawButtons&~stableButtons;stableButtons=rawButtons;
-    bool music=strcmp(header,"SPOTIFY")==0;
-    if(pressed&TSButtonUpperLeft)sendCommand(music?"PREV":"PAGE_PREV");
-    else if(pressed&TSButtonLowerLeft)sendCommand(music?"TOGGLE":"REFRESH");
-    else if(pressed&TSButtonUpperRight)sendCommand(music?"NEXT":"PAGE_NEXT");
+    if(pressed&TSButtonUpperLeft)sendCommand(displayedMusic?"PREV":"PAGE_PREV");
+    else if(pressed&TSButtonLowerLeft)sendCommand(displayedMusic?"TOGGLE":"REFRESH");
+    else if(pressed&TSButtonUpperRight)sendCommand(displayedMusic?"NEXT":"PAGE_NEXT");
     else if(pressed&TSButtonLowerRight)sendCommand("PAGE_NEXT");
   }
   if(now-lastBattery>=15000){lastBattery=now;sampleBattery();}
