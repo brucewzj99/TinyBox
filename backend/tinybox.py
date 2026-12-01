@@ -1,0 +1,59 @@
+"""Local authenticated bridge for Android. No public listener."""
+import argparse
+import hmac
+import json
+import os
+import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Lock
+from dashboard import ROOT, Dashboard, COMMANDS, spotify_auth
+
+def serve(dashboard):
+    path=ROOT/".bridge-key"
+    if not path.exists():
+        fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+        with os.fdopen(fd,"w") as f:f.write(secrets.token_hex(24))
+    key=path.read_text().strip()
+    if len(key)!=48:raise RuntimeError("Invalid bridge key file")
+    lock=Lock()
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self,code,data):
+            body=json.dumps(data).encode()
+            self.send_response(code);self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
+        def allowed(self):
+            if hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+key):return True
+            self.reply(401,{"error":"unauthorized"});return False
+        def do_GET(self):
+            if not self.allowed():return
+            if self.path!="/packets":return self.reply(404,{"error":"not found"})
+            with lock:packets=dashboard.packets()
+            self.reply(200,{"packets":packets})
+        def do_POST(self):
+            if not self.allowed():return
+            if self.path!="/command":return self.reply(404,{"error":"not found"})
+            try:
+                n=int(self.headers.get("Content-Length","0"))
+                if not 0<n<=256:raise ValueError()
+                body=json.loads(self.rfile.read(n))
+                cmd=body.get("command")
+                if not isinstance(cmd,str) or cmd not in COMMANDS:raise ValueError()
+            except (ValueError,AttributeError,TypeError):
+                return self.reply(400,{"error":"invalid request"})
+            try:
+                with lock:dashboard.command(cmd)
+                print("Button:",cmd,flush=True);self.reply(200,{"ok":True})
+            except Exception as e:
+                print("Command failed:",type(e).__name__,flush=True);self.reply(502,{"error":"command failed"})
+        def setup(self):
+            super().setup();self.connection.settimeout(15)
+        def log_message(self,*args):pass
+    print("TinyBox backend: http://127.0.0.1:8765",flush=True)
+    print("Bridge key saved in",path,flush=True)
+    ThreadingHTTPServer(("127.0.0.1",8765),Handler).serve_forever()
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--spotify",action="store_true")
+    args=parser.parse_args()
+    serve(Dashboard(spotify_auth() if args.spotify else None))

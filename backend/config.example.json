@@ -1,0 +1,10 @@
+{
+  "screens": [
+    "clock",
+    "spotify",
+    "host",
+    "status"
+  ],
+  "auto_rotate": true,
+  "rotation_seconds": 15
+}

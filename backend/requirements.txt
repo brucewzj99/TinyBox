@@ -1,0 +1,2 @@
+spotipy>=2.24,<3
+# psutil is optional; Android/proot may not support it.

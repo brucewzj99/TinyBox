@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.spotify-token-cache*
+.cache*
+.bridge-key
+.env
+backend/config.json
+backend/status.json
+firmware/TinyBox/UART.ino
+android/.gradle/
+android/**/build/
+android/local.properties
+*.jks
+*.keystore
