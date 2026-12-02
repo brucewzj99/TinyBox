@@ -93,7 +93,7 @@ Open `backend/config.json` in a text editor. A fresh config lists all five scree
     "refresh_seconds": 60
   },
   "spotify": {
-    "client_id_env": "SPOTIPY_CLIENT_ID"
+    "client_id_env": "SPOTIFY_CLIENT_ID"
   }
 }
 ```
