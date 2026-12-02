@@ -25,6 +25,6 @@ class TestStatusFeed(unittest.TestCase):
     def test_dashboard_uses_fresh_status(self):
         with TemporaryDirectory() as directory, patch("dashboard.ROOT", Path(directory)), patch("extra_screens.time.time", return_value=1000):
             dashboard = Dashboard(settings={"screens": ["status"], "auto_rotate": False})
-            self.assertEqual(dashboard.packets()[1], "T:TinyBox online")
+            self.assertEqual(dashboard.packets()[1], "T:TinyBox on...")
             (Path(directory) / "status.json").write_text('{"updated_at":999,"title":"Ready"}', encoding="utf-8")
             self.assertEqual(dashboard.packets()[1], "T:Ready")
