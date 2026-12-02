@@ -20,7 +20,10 @@
     "agents": 5,
     "weather": 5,
     "status": 10,
-    "gif": 30
+    "gif": 30,
+    "morning": 10,
+    "system_monitor": 5,
+    "music_weather": 9
   },
   "screen_refresh_seconds": {
     "clock": 1,

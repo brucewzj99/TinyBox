@@ -227,6 +227,8 @@ class Dashboard:
             # A one-digit weather icon category and a compact high/low line.
             title = title.removeprefix("Now ")
             subtitle = str(self.weather.icon) + subtitle.replace("Hi ", "H").replace(" Lo ", "L")
+            if detail.endswith("*") and len(subtitle) < 8:
+                subtitle += "*"
         elif widget == "spotify":
             subtitle = detail
         elif widget == "clock":
@@ -239,7 +241,7 @@ class Dashboard:
         settings = self.settings if settings is None else settings
         with self.lock:
             delay = screen_refresh_seconds(settings, self.page)
-            if self.page in self.layouts and self.page not in settings.get("screen_refresh_seconds", {}):
+            if self.page in self.layouts and self.page not in (settings.get("screen_refresh_seconds") or {}):
                 delay = min(screen_refresh_seconds(settings, w) for w in self.current_widgets())
             if self.rotate:
                 delay = min(delay, max(0, self.interval - (time.monotonic() - self.changed)))

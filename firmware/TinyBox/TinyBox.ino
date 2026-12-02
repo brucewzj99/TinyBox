@@ -147,7 +147,8 @@ void drawPageIcon(const char *page) {
 }
 
 // Small, region-aware renderers; no framebuffer and no image data over BLE.
-void fittedLine(int x, int y, int width, const char *value, uint8_t color, bool large = false) {
+void fittedLine(int x, int y, int width, const char *value, uint8_t color, bool large = false);
+void fittedLine(int x, int y, int width, const char *value, uint8_t color, bool large) {
   char text[19];
   snprintf(text, sizeof(text), "%s", value);
   for (size_t i = 0; text[i]; ++i) if (text[i] < ' ' || text[i] > '~') text[i] = '?';
@@ -257,7 +258,7 @@ void drawSplit(const WidgetLayout &layout) {
   splitAux(frame.detail, first, second);
   bool horizontal = layout.mode == 'H';
   drawCompact(layout.first, frame.title, first, 0, 0, horizontal ? 96 : 48,
-              horizontal ? 32 : 64, horizontal && layout.battery ? 63 : 44);
+              horizontal ? 32 : 64, horizontal ? (layout.battery ? 63 : 92) : 44);
   drawCompact(layout.second, frame.subtitle, second, horizontal ? 0 : 48,
               horizontal ? 32 : 0, horizontal ? 96 : 48,
               horizontal ? 32 : 64, horizontal ? 92 : (layout.battery ? 17 : 44));

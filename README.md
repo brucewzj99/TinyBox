@@ -91,7 +91,16 @@ Open `backend/config.json` in a text editor. A fresh config lists all screen key
 
 ```json
 {
-  "screens": ["clock", "host", "spotify", "codex", "claude", "agents", "weather", "status"],
+  "screens": [
+    "clock",
+    "host",
+    "spotify",
+    "codex",
+    "claude",
+    "agents",
+    "weather",
+    "status"
+  ],
   "auto_rotate": true,
   "rotation_seconds": 15,
   "screen_rotation_seconds": {
@@ -103,7 +112,10 @@ Open `backend/config.json` in a text editor. A fresh config lists all screen key
     "agents": 5,
     "weather": 5,
     "status": 10,
-    "gif": 30
+    "gif": 30,
+    "morning": 10,
+    "system_monitor": 5,
+    "music_weather": 9
   },
   "screen_refresh_seconds": {
     "clock": 1,
@@ -127,6 +139,32 @@ Open `backend/config.json` in a text editor. A fresh config lists all screen key
   "spotify": {
     "client_id_env": "SPOTIFY_CLIENT_ID",
     "refresh_seconds": 3
+  },
+  "layouts": {
+    "morning": {
+      "layout": "horizontal",
+      "widgets": [
+        "clock",
+        "weather"
+      ],
+      "show_battery": true
+    },
+    "system_monitor": {
+      "layout": "vertical",
+      "widgets": [
+        "cpu",
+        "ram"
+      ],
+      "show_battery": true
+    },
+    "music_weather": {
+      "layout": "horizontal",
+      "widgets": [
+        "spotify",
+        "weather"
+      ],
+      "show_battery": true
+    }
   }
 }
 ```

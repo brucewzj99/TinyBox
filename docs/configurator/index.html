@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>TinyBox Configurator</title>
+<link rel="stylesheet" href="style.css">
+<script src="model.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="site-header"><div><span class="eyebrow">TINYBOX / OLED 96 × 64</span><h1>Screen configurator</h1><p>Arrange your dashboard, preview widgets and save your configuration.</p></div><div class="actions"><button id="import">Open config</button><button id="save" class="primary">Save / export JSON</button><input id="file" type="file" accept=".json,application/json" hidden></div></header>
+<main>
+<div class="notice" role="status" id="notice">Local editor • Sample readings • No data is uploaded.</div>
+<div class="workspace">
+<section class="panel preview-panel" aria-label="TinyScreen preview">
+<div class="section-title"><h2>Live preview</h2><span class="tag">96 × 64</span></div>
+<div class="device"><div class="screw top-left"></div><div class="screw top-right"></div><div class="screen"><canvas id="preview" width="96" height="64" aria-label="Preview of selected screen"></canvas></div><div class="screw bottom-left"></div><div class="screw bottom-right"></div></div>
+<div class="preview-controls"><button id="previous" aria-label="Previous screen">‹</button><button id="play">Play slideshow</button><button id="next" aria-label="Next screen">›</button></div>
+<div class="preview-meta"><strong id="preview-name"></strong><span id="preview-time"></span></div>
+<div class="timeline" id="timeline" aria-label="Slideshow timeline"></div>
+<p class="hint" id="cycle"></p>
+<p class="hint">Approximate OLED rendering with illustrative values. The real display may differ slightly.</p>
+</section>
+<section class="panel">
+<div class="section-title"><h2>Screen order</h2><span class="tag" id="count"></span></div>
+<div class="row"><label class="check"><input type="checkbox" id="rotate"> Auto rotate</label><label class="check"><input type="checkbox" id="uniform"> Uniform durations</label></div>
+<label>Default duration (seconds)<input id="duration" type="number" min="2" max="86400" step="1"></label>
+<div id="screens" class="screens"></div>
+<div class="row add"><select id="preset" aria-label="Preset to add"></select><button id="add-preset">Add preset</button><button id="add-custom" class="primary">+ Custom screen</button></div>
+</section>
+<section class="panel editor">
+<div class="section-title"><h2>Selected screen</h2><span id="kind" class="tag"></span></div>
+<div id="editor"></div>
+</section>
+<section class="panel">
+<details><summary>Advanced integration settings</summary>
+<div class="advanced">
+<label>Weather latitude<input id="lat" type="number" min="-90" max="90" step="any"></label>
+<label>Weather longitude<input id="lon" type="number" min="-180" max="180" step="any"></label>
+<label>Weather API refresh (seconds)<input id="weather-refresh" type="number" min="300" step="1"></label>
+<label>Codex API refresh (seconds)<input id="codex-refresh" type="number" min="30" step="1"></label>
+<label>Spotify API refresh (seconds)<input id="spotify-refresh" type="number" min="3" step="1"></label>
+</div><p class="hint">This tool does not request credentials or tokens.</p>
+</details>
+<details><summary>Configuration JSON</summary><pre id="json"></pre><button id="copy">Copy JSON</button></details>
+<div class="row bottom"><button id="reset">Reset to example</button><button id="download">Download JSON</button></div>
+</section>
+</div>
+</main>
+<footer>Save as <code>backend/config.json</code> and restart your TinyBox bridge. Custom layouts require the updated firmware. <a href="../layouts.md">Layout documentation</a>.</footer>
+</body>
+</html>
