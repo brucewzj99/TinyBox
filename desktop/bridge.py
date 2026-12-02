@@ -1,21 +1,44 @@
 """Desktop BLE transport. Windows/macOS/Linux with compatible BLE adapter."""
 import argparse
 import asyncio
-import os
+from contextlib import suppress
 from pathlib import Path
 import sys
+import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
-from dashboard import Dashboard, COMMANDS, spotify_auth
+from dashboard import Dashboard, COMMANDS, SPOTIFY_COMMAND_TIMEOUT, SpotifyCommandTimeout, spotify_auth, spotify_for_startup
+from settings import config, env_value, prepare_desktop_files, spotify_client_id
 from bleak import BleakClient, BleakScanner
 SERVICE="6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
-async def run(dashboard, address):
+def is_display(device, advertisement, address):
+    if address:
+        return device.address.lower() == address.lower()
+    name = (advertisement.local_name or device.name or "").lower()
+    return name == "bluenrg" or name.startswith("tinybox-")
+
+
+async def handle_buttons(dashboard, queue, refresh):
+    while True:
+        cmd, expires = await queue.get()
+        if time.monotonic() >= expires:
+            continue
+        try:
+            await asyncio.to_thread(dashboard.command, cmd)
+            refresh.set()
+        except SpotifyCommandTimeout as e:
+            print(str(e), flush=True)
+        except Exception as e:
+            print("Command failed:", type(e).__name__, flush=True)
+
+
+async def run(dashboard, address, settings):
     while True:
         try:
-            print("Scanning for BlueNRG...",flush=True)
-            device=await BleakScanner.find_device_by_filter(lambda d,a: d.address.lower()==address.lower() if address else (a.local_name or d.name or "").lower()=="bluenrg",timeout=12)
+            print("Scanning for TinyBox...",flush=True)
+            device=await BleakScanner.find_device_by_filter(lambda d,a: is_display(d,a,address),timeout=12)
             if not device:
                 await asyncio.sleep(3);continue
             async with BleakClient(device) as client:
@@ -28,30 +51,50 @@ async def run(dashboard, address):
                 queue=asyncio.Queue(maxsize=10)
                 def notify(_,data):
                     cmd=bytes(data).rstrip(b"\0\r\n").decode("ascii","ignore")
-                    if cmd in COMMANDS and not queue.full():queue.put_nowait(cmd)
+                    if cmd in COMMANDS and not queue.full():
+                        queue.put_nowait((cmd, time.monotonic() + SPOTIFY_COMMAND_TIMEOUT))
                 await client.start_notify(tx,notify)
-                while client.is_connected:
-                    packets=await asyncio.to_thread(dashboard.packets)
-                    for packet in packets:
-                        await client.write_gatt_char(rx,packet.encode("ascii"),response="write" in rx.properties)
-                        await asyncio.sleep(.15)
-                    print(" | ".join(packets),flush=True)
-                    try:cmd=await asyncio.wait_for(queue.get(),timeout=2)
-                    except asyncio.TimeoutError:continue
-                    try:await asyncio.to_thread(dashboard.command,cmd)
-                    except Exception as e:print("Command failed:",type(e).__name__,flush=True)
+                refresh = asyncio.Event()
+                buttons = asyncio.create_task(handle_buttons(dashboard, queue, refresh))
+                try:
+                    while client.is_connected:
+                        refresh.clear()
+                        frame_started = time.monotonic()
+                        packets=await asyncio.to_thread(dashboard.packets)
+                        next_delay = dashboard.next_refresh_delay(settings)
+                        for packet in packets:
+                            await client.write_gatt_char(rx,packet.encode("ascii"),response="write" in rx.properties)
+                            await asyncio.sleep(.15)
+                        print(" | ".join(packets),flush=True)
+                        remaining = next_delay - (time.monotonic() - frame_started)
+                        if remaining > 0:
+                            with suppress(asyncio.TimeoutError):
+                                await asyncio.wait_for(refresh.wait(), timeout=remaining)
+                finally:
+                    buttons.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await buttons
         except Exception as e:
             print("BLE error:",type(e).__name__,str(e)[:150],flush=True)
             await asyncio.sleep(4)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("--spotify",action="store_true")
+    p.add_argument("--spotify", action=argparse.BooleanOptionalAction, help="Override automatic Spotify setup")
     p.add_argument("--auth-only",action="store_true")
-    p.add_argument("--address",default=os.getenv("TINYBOX_ADDRESS",""))
+    p.add_argument("--setup", action="store_true", help="Create the local config and .env files")
+    p.add_argument("--address", help="Override TINYBOX_ADDRESS")
     args=p.parse_args()
-    sp=spotify_auth(interactive=True) if args.spotify or args.auth_only else None
-    if not args.auth_only:
-        try:asyncio.run(run(Dashboard(sp),args.address))
+    prepare_desktop_files()
+    if args.setup:
+        print("Edit backend/config.json to choose screens and .env to set optional integrations.")
+        sys.exit(0)
+    settings = config()
+    if args.auth_only:
+        spotify_auth(spotify_client_id(settings), interactive=True)
+        print("Spotify cache saved in backend/.spotify-token-cache")
+    else:
+        sp = spotify_for_startup(args.spotify, settings, interactive=True)
+        address = args.address if args.address is not None else env_value("TINYBOX_ADDRESS")
+        try:asyncio.run(run(Dashboard(sp, settings), address, settings))
         except KeyboardInterrupt:pass
-    else:print("Spotify cache saved in backend/.spotify-token-cache")

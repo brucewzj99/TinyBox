@@ -4,19 +4,64 @@
 #include <Wire.h>
 #include <STBLE.h>
 #include <TinyScreen.h>
-#include <stdlib.h>
 #include <string.h>
+#include "Frame.h"
 #define BLE_DEBUG false
 #define SerialMonitorInterface SerialUSB
 #define PIPE_UART_OVER_BTLE_UART_TX_TX 0
 uint8_t ble_rx_buffer[21], ble_rx_buffer_len=0, ble_connection_state=0;
+extern volatile uint8_t set_connectable;
+extern int connected;
 TinyScreen display(TinyScreenDefault);
-char header[19]="TINYBOX", title[19]="Waiting for host", subtitle[19]="", detail[19]="";
-int progress=0, battery=-1;
-bool playing=false, dirty=true, lastConnected=false;
-uint32_t lastPacket=0,lastDraw=0,lastBattery=0,lastButtonChange=0;
+Frame frame;
+FrameReceiver receiver;
+char deviceId[9];
+int battery=-1;
+bool dirty=true, lastConnected=false, displayedMusic=false;
+bool receivedPartial=false, acknowledgeFrame=false;
+uint32_t lastPacket=0,lastDraw=0,lastBattery=0,lastButtonChange=0,nextAdvertise=0;
 uint8_t rawButtons=0,stableButtons=0;
-void copyText(char *dest,const char *src){snprintf(dest,19,"%s",src);}
+
+void initDeviceId() {
+  // SAM D21 factory serial words. Advertise a short derived ID for reconnects.
+  const uintptr_t addresses[] = {0x0080A00C, 0x0080A040, 0x0080A044, 0x0080A048};
+  uint32_t id = 2166136261UL;
+  for (uintptr_t address : addresses) {
+    uint32_t word = *reinterpret_cast<const volatile uint32_t *>(address);
+    for (uint8_t i = 0; i < 4; ++i) {
+      id = (id ^ (word & 0xff)) * 16777619UL;
+      word >>= 8;
+    }
+  }
+  snprintf(deviceId, sizeof(deviceId), "%08lX", static_cast<unsigned long>(id));
+}
+
+void pollBle() {
+  HCI_Process();
+  ble_connection_state = connected;
+  const uint32_t now = millis();
+  if (!set_connectable || (nextAdvertise && static_cast<int32_t>(now - nextAdvertise) < 0)) return;
+
+  char name[18] = {AD_TYPE_COMPLETE_LOCAL_NAME};
+  snprintf(name + 1, sizeof(name) - 1, "TinyBox-%s", deviceId);
+  hci_le_set_scan_resp_data(0, nullptr);
+  const tBleStatus status = aci_gap_set_discoverable(
+      ADV_IND, 80, 160, STATIC_RANDOM_ADDR, NO_WHITE_LIST_USE,
+      strlen(name), name, 0, nullptr, 0, 0);
+  if (status == BLE_STATUS_SUCCESS) {
+    set_connectable = 0;
+    nextAdvertise = 0;
+  } else {
+    nextAdvertise = now + 1000;
+  }
+}
+
+void showWaiting(const char *message) {
+  frame = Frame{};
+  snprintf(frame.title, sizeof(frame.title), "%s", message);
+  snprintf(frame.subtitle, sizeof(frame.subtitle), "ID: %s", deviceId);
+  dirty = true;
+}
 void sampleBattery(){
   analogRead(A4);
   uint32_t sum=0;
@@ -40,36 +85,85 @@ void sampleBattery(){
 void lineAt(int x,int y,const char *s,uint8_t color){
   display.fontColor(color,TS_8b_Black);display.setCursor(x,y);display.print(s);
 }
+
+void largeLine(int y, const char *text) {
+  char fitted[19];
+  snprintf(fitted, sizeof(fitted), "%s", text);
+  size_t length = strlen(fitted);
+  for (size_t i = 0; i < length; ++i) {
+    if (fitted[i] < ' ' || fitted[i] > '~') fitted[i] = '?';
+  }
+  display.setFont(liberationSansNarrow_14ptFontInfo);
+  while (length && display.getPrintWidth(fitted) > 94) fitted[--length] = '\0';
+  if (length < strlen(text) && length > 3) {
+    fitted[length - 3] = '.';
+    fitted[length - 2] = '.';
+    fitted[length - 1] = '.';
+    while (length > 3 && display.getPrintWidth(fitted) > 94) {
+      --length;
+      fitted[length - 3] = '.';
+      fitted[length - 2] = '.';
+      fitted[length - 1] = '.';
+      fitted[length] = '\0';
+    }
+  }
+  lineAt(0, y, fitted, TS_8b_White);
+  display.setFont(thinPixel7_10ptFontInfo);
+}
+
+void drawPageIcon(const char *page) {
+  // Each byte represents eight pixels in one row of the OLED icon.
+  static const uint8_t clock[] = {0x3c, 0x42, 0x89, 0x89, 0x8d, 0x81, 0x42, 0x3c};
+  static const uint8_t music[] = {0x06, 0x07, 0x05, 0x04, 0x04, 0x3c, 0x7c, 0x38};
+  static const uint8_t code[] = {0x00, 0x02, 0x24, 0x46, 0x81, 0x62, 0x44, 0x00};
+  static const uint8_t chip[] = {0x24, 0x7e, 0x42, 0xdb, 0xdb, 0x42, 0x7e, 0x24};
+  static const uint8_t pulse[] = {0x00, 0x10, 0x10, 0x29, 0xd6, 0x44, 0x00, 0x00};
+  static const uint8_t link[] = {0x10, 0x18, 0x54, 0x38, 0x38, 0x54, 0x18, 0x10};
+  const uint8_t *rows = pulse;
+  uint8_t color = TS_8b_Green;
+  if (!ble_connection_state) {
+    rows = link;
+    color = TS_8b_Yellow;
+  } else if (strcmp(page, "CLOCK") == 0) rows = clock;
+  else if (strcmp(page, "SPOTIFY") == 0) rows = music;
+  else if (strcmp(page, "CODEX") == 0) rows = code;
+  else if (strcmp(page, "HOST") == 0) rows = chip;
+
+  uint8_t pixels[64];
+  for (uint8_t row = 0; row < 8; ++row) {
+    for (uint8_t column = 0; column < 8; ++column) {
+      pixels[8 * row + column] = (rows[row] & (0x80 >> column)) ? color : TS_8b_Black;
+    }
+  }
+  display.setX(0, 7);
+  display.setY(1, 8);
+  display.startData();
+  display.writeBuffer(pixels, sizeof(pixels));
+  display.endTransfer();
+}
+
 void drawUI(){
   display.clearScreen();
-  lineAt(0,0,ble_connection_state?header:"BLE WAIT",TS_8b_Green);
+  drawPageIcon(frame.header);
+  char heading[sizeof(frame.header)];
+  snprintf(heading, sizeof(heading), "%s", ble_connection_state ? frame.header : "BLE WAIT");
+  size_t length = strlen(heading);
+  for (size_t i = 0; i < length; ++i) {
+    if (heading[i] < ' ' || heading[i] > '~') heading[i] = '?';
+  }
+  while (length && display.getPrintWidth(heading) > 56) heading[--length] = '\0';
+  lineAt(10,0,heading,TS_8b_Green);
   char b[8];if(battery<0)strcpy(b,"--%");else snprintf(b,sizeof(b),"%d%%",battery);
   lineAt(67,0,b,TS_8b_White);
-  lineAt(0,13,title,TS_8b_White);
-  lineAt(0,24,subtitle,TS_8b_White);
-  lineAt(0,35,detail,TS_8b_White);
-  if(strcmp(header,"SPOTIFY")==0){
-    display.drawRect(1,47,94,4,TSRectangleFilled,TS_8b_Gray);
-    if(progress>0)display.drawRect(1,47,94*progress/100,4,TSRectangleFilled,TS_8b_Green);
-    lineAt(0,54,"<",TS_8b_White);lineAt(19,54,playing?"PAUSE":"PLAY",TS_8b_Green);lineAt(85,54,">",TS_8b_White);
-  }else lineAt(0,54,"<  PAGE  >",TS_8b_Gray);
-  dirty=false;
-}
-void receivePacket(){
-  if(!ble_rx_buffer_len)return;
-  char msg[21];size_t n=min((size_t)ble_rx_buffer_len,(size_t)20);
-  memcpy(msg,ble_rx_buffer,n);msg[n]=0;ble_rx_buffer_len=0;
-  if(n<2||msg[1]!=':')return;
-  char *v=msg+2;
-  switch(msg[0]){
-    case 'H':copyText(header,v);break;
-    case 'T':copyText(title,v);break;
-    case 'U':copyText(subtitle,v);break;
-    case 'A':copyText(detail,v);break;
-    case 'P':if(strlen(v)<4)return;playing=*v=='1';progress=constrain(atoi(v+1),0,100);dirty=true;break;
-    default:return;
+  largeLine(12, frame.title);
+  largeLine(30, frame.subtitle);
+  lineAt(0,49,frame.detail,TS_8b_White);
+  displayedMusic = strcmp(frame.header, "SPOTIFY") == 0;
+  if(displayedMusic){
+    display.drawRect(1,60,94,4,TSRectangleFilled,TS_8b_Gray);
+    if(frame.progress>0)display.drawRect(1,60,max(1,94*frame.progress/100),4,TSRectangleFilled,TS_8b_Green);
   }
-  lastPacket=millis();
+  dirty=false;
 }
 void sendCommand(const char *cmd){
   if(!ble_connection_state)return;
@@ -79,29 +173,64 @@ void sendCommand(const char *cmd){
 void setup(){
   SerialUSB.begin(9600);Wire.begin();display.begin();display.setBrightness(5);
   display.setFont(thinPixel7_10ptFontInfo);analogReadResolution(12);pinMode(A4,INPUT);
+  initDeviceId();
+  showWaiting("Waiting for host");
   sampleBattery();drawUI();BLEsetup();
+  // STBLE's ISR performs SPI transfers. HCI_Process and HCI requests poll
+  // the same IRQ line, so leave transfers on the main loop with OLED access.
+  detachInterrupt(digitalPinToInterrupt(BNRG_SPI_EXTI_PIN));
 }
 void loop(){
-  aci_loop();
-  uint32_t now=millis();bool connected=ble_connection_state!=0;
-  if(connected!=lastConnected){
-    lastConnected=connected;copyText(header,"TINYBOX");copyText(title,connected?"Waiting for host":"Disconnected");
-    subtitle[0]=detail[0]=0;progress=0;playing=false;lastPacket=now;dirty=true;
+  pollBle();
+  uint32_t now=millis();bool linkUp=ble_connection_state!=0;
+  if(linkUp!=lastConnected){
+    lastConnected=linkUp;
+    receiver.reset();
+    receivedPartial = acknowledgeFrame = false;
+    showWaiting(linkUp?"Waiting for host":"Disconnected");
+    lastPacket=now;
+    if (!linkUp) ble_rx_buffer_len = 0;
   }
-  receivePacket();
-  if(connected&&now-lastPacket>30000&&strcmp(title,"No bridge data")!=0){
-    copyText(header,"TINYBOX");copyText(title,"No bridge data");subtitle[0]=detail[0]=0;dirty=true;
+  if (ble_rx_buffer_len) {
+    if (linkUp) {
+      receivedPartial = true;
+      if (receiver.receive(ble_rx_buffer, ble_rx_buffer_len, now, frame)) {
+        lastPacket = now;
+        receivedPartial = false;
+        acknowledgeFrame = dirty = true;
+      }
+    }
+    ble_rx_buffer_len = 0;
+  }
+  if (linkUp && now - lastPacket > 30000) {
+    if (strcmp(frame.title, "No bridge data") != 0) {
+      receiver.reset();
+      showWaiting("No bridge data");
+      acknowledgeFrame = false;
+    }
+    const char *problem = receivedPartial ? "Partial frames" : "No BLE writes";
+    if (strcmp(frame.detail, problem) != 0) {
+      snprintf(frame.detail, sizeof(frame.detail), "%s", problem);
+      SerialUSB.println(problem);
+      dirty = true;
+    }
   }
   uint8_t buttons=display.getButtons();
   if(buttons!=rawButtons){rawButtons=buttons;lastButtonChange=now;}
   if(now-lastButtonChange>=35&&stableButtons!=rawButtons){
     uint8_t pressed=rawButtons&~stableButtons;stableButtons=rawButtons;
-    bool music=strcmp(header,"SPOTIFY")==0;
-    if(pressed&TSButtonUpperLeft)sendCommand(music?"PREV":"PAGE_PREV");
-    else if(pressed&TSButtonLowerLeft)sendCommand(music?"TOGGLE":"REFRESH");
-    else if(pressed&TSButtonUpperRight)sendCommand(music?"NEXT":"PAGE_NEXT");
+    if(pressed&TSButtonUpperLeft)sendCommand(displayedMusic?"PREV":"PAGE_PREV");
+    else if(pressed&TSButtonLowerLeft)sendCommand(displayedMusic?"TOGGLE":"REFRESH");
+    else if(pressed&TSButtonUpperRight)sendCommand(displayedMusic?"NEXT":"PAGE_NEXT");
     else if(pressed&TSButtonLowerRight)sendCommand("PAGE_NEXT");
   }
   if(now-lastBattery>=15000){lastBattery=now;sampleBattery();}
-  if(dirty&&now-lastDraw>=150){lastDraw=now;drawUI();}
+  if(dirty&&now-lastDraw>=150){
+    lastDraw=now;
+    drawUI();
+    if (acknowledgeFrame) {
+      acknowledgeFrame = false;
+      sendCommand("FRAME_OK");
+    }
+  }
 }

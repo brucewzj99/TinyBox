@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest an improvement to TinyBox
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What would you like to do?
+      description: Describe the use case and how you would use it.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional details
+      description: Include relevant hardware, screenshots, or examples.

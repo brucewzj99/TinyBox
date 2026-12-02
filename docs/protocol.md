@@ -1,9 +1,11 @@
 # TinyBox BLE protocol
 
-Nordic UART service 6e400001-b5a3-f393-e0a9-e50e24dcca9e. Find write and notify characteristics by properties among UUIDs ending in 0002/0003 (full UUID uses the same base as service). The tested STBLE shield uses write without response. Pace packets at least 100–150 ms apart.
+The firmware advertises as `TinyBox-XXXXXXXX` using a stable ID derived from the TinyZero. Nordic UART service 6e400001-b5a3-f393-e0a9-e50e24dcca9e. Find write and notify characteristics by properties among UUIDs ending in 0002/0003 (full UUID uses the same base as service). The STBLE shield uses write without response. Pace packets 150 ms apart.
 
-Every write is one ASCII message of at most 20 bytes: H:header, T:title, U:subtitle, A:detail, P:state+three-digit progress (e.g. P:1050). Send in that order. P commits a frame. Text limited to 13 characters for display (header 9); no secrets. Older firmware ignores H and does not support dashboard navigation.
+Every write is one ASCII message of at most 20 bytes: H:header, T:title, U:subtitle, A:detail, P:state+three-digit progress (e.g. P:1050). Send in that order, including empty U or A fields. P commits a frame only after all four fields arrive in order within 1.2 seconds. The OLED keeps the previous frame when packets are incomplete. A new H starts a new frame, and disconnect clears pending data. The host limits text to 13 characters for display (header 9). Keep secrets off the display.
 
-Notifications: NEXT, PREV, TOGGLE, REFRESH, PAGE_NEXT, PAGE_PREV, optional trailing NUL. The bridge accepts only these. Spotify commands are ignored outside Spotify mode.
+Button notifications are NEXT, PREV, TOGGLE, REFRESH, PAGE_NEXT and PAGE_PREV with an optional trailing NUL. Spotify controls apply on the Spotify page.
 
-Android local API: GET /packets returns {"packets":[...]}; POST /command accepts {"command":"PAGE_NEXT"}. Both require Authorization: Bearer <local key>. Bind to 127.0.0.1:8765 only. This API is not an internet service.
+`FRAME_OK` is an optional notification after the firmware draws a complete frame. Android uses it to distinguish a completed GATT write from a displayed frame. The Android app handles the notification locally.
+
+The Android local API uses `GET /packets` for frames and `POST /command` with a body such as `{"command":"PAGE_NEXT"}` for buttons. Both require `Authorization: Bearer <local key>` and the server binds to `127.0.0.1:8765`. A Spotify command deadline returns HTTP 504. A timed-out command may already have reached Spotify, so the bridges leave retry decisions to the user.

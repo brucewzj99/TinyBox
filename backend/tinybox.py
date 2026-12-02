@@ -5,8 +5,8 @@ import json
 import os
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Lock
-from dashboard import ROOT, Dashboard, COMMANDS, spotify_auth
+from dashboard import ROOT, Dashboard, COMMANDS, SpotifyCommandTimeout, spotify_for_startup
+from settings import config
 
 def serve(dashboard):
     path=ROOT/".bridge-key"
@@ -15,7 +15,6 @@ def serve(dashboard):
         with os.fdopen(fd,"w") as f:f.write(secrets.token_hex(24))
     key=path.read_text().strip()
     if len(key)!=48:raise RuntimeError("Invalid bridge key file")
-    lock=Lock()
     class Handler(BaseHTTPRequestHandler):
         def reply(self,code,data):
             body=json.dumps(data).encode()
@@ -27,7 +26,7 @@ def serve(dashboard):
         def do_GET(self):
             if not self.allowed():return
             if self.path!="/packets":return self.reply(404,{"error":"not found"})
-            with lock:packets=dashboard.packets()
+            packets=dashboard.packets()
             self.reply(200,{"packets":packets})
         def do_POST(self):
             if not self.allowed():return
@@ -41,8 +40,10 @@ def serve(dashboard):
             except (ValueError,AttributeError,TypeError):
                 return self.reply(400,{"error":"invalid request"})
             try:
-                with lock:dashboard.command(cmd)
+                dashboard.command(cmd)
                 print("Button:",cmd,flush=True);self.reply(200,{"ok":True})
+            except SpotifyCommandTimeout as e:
+                print(str(e),flush=True);self.reply(504,{"error":str(e)})
             except Exception as e:
                 print("Command failed:",type(e).__name__,flush=True);self.reply(502,{"error":"command failed"})
         def setup(self):
@@ -54,6 +55,7 @@ def serve(dashboard):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("--spotify",action="store_true")
+    parser.add_argument("--spotify", action=argparse.BooleanOptionalAction, help="Override automatic Spotify setup")
     args=parser.parse_args()
-    serve(Dashboard(spotify_auth() if args.spotify else None))
+    settings = config()
+    serve(Dashboard(spotify_for_startup(args.spotify, settings), settings))

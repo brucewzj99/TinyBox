@@ -7,6 +7,7 @@ __pycache__/
 .env
 backend/config.json
 backend/status.json
+backend/claude-status.json
 firmware/TinyBox/UART.ino
 android/.gradle/
 android/**/build/
