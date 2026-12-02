@@ -12,7 +12,7 @@ Custom layouts use the same five packets and 20-byte limit. For a split layout, 
 
 Update the firmware and host together for the new renderers. The existing Android and desktop bridges relay the same five packets unchanged. Old firmware cannot interpret the W2 layout fields but continues to render legacy presets.
 
-Button notifications are NEXT, PREV, TOGGLE, REFRESH, PAGE_NEXT and PAGE_PREV with an optional trailing NUL. Spotify controls apply when a visible layout contains Spotify (at most one Spotify widget per layout). Bottom-right always advances the page.
+New firmware emits BTN_UL, BTN_UR, BTN_LL, BTN_LR for the four physical buttons; the host maps them through config.json. Legacy NEXT, PREV, TOGGLE, REFRESH, PAGE_NEXT and PAGE_PREV remain accepted. All commands allow an optional trailing NUL. Update Android APK, host and firmware together. With no buttons map the host reproduces legacy context-sensitive controls.
 
 `FRAME_OK` is an optional notification after the firmware draws a complete frame. Android uses it to distinguish a completed GATT write from a displayed frame. The Android app handles the notification locally.
 

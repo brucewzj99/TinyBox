@@ -15,7 +15,9 @@ from settings import ROOT, DEFAULT_SCREENS, OPTIONAL_SCREENS, config, rotation_s
 CACHE = ROOT / ".spotify-token-cache"
 SCOPES = "user-read-playback-state user-read-currently-playing user-modify-playback-state"
 REDIRECT = "http://127.0.0.1:8888/callback"
-COMMANDS = {"NEXT","PREV","TOGGLE","REFRESH","PAGE_NEXT","PAGE_PREV"}
+BUTTONS = {"BTN_UL": "upper_left", "BTN_UR": "upper_right", "BTN_LL": "lower_left", "BTN_LR": "lower_right"}
+COMMANDS = {"NEXT","PREV","TOGGLE","REFRESH","PAGE_NEXT","PAGE_PREV"} | BUTTONS.keys()
+BUTTON_ACTIONS = {"previous", "next", "lock", "shortcut", "refresh", "previous_track", "next_track", "play_pause", "legacy"}
 SPOTIFY_COMMAND_TIMEOUT = 8
 SPOTIFY_REFRESH_SECONDS = 3
 
@@ -86,6 +88,9 @@ class Dashboard:
         if not self.pages: self.pages=["clock"]
         self.settings = settings
         self.rotate=settings.get("auto_rotate",True)
+        self.locked = False
+        self.shortcut_return = None
+        self.shortcut_until = 0.0
         self.spotify_refresh = max(3, int(settings.get("spotify", {}).get("refresh_seconds", SPOTIFY_REFRESH_SECONDS)))
         self.index=0;self.changed=time.monotonic();self.state=None;self.fetched=0;self.retry=0;self.error=False
         self.lock = Lock()
@@ -132,7 +137,58 @@ class Dashboard:
     @property
     def interval(self): return rotation_seconds(self.settings, self.page)
     def move(self,direction):
+        self.shortcut_return = None
         self.index=(self.index+direction)%len(self.pages);self.changed=time.monotonic()
+
+    def update_rotation(self, now):
+        if self.shortcut_return is not None:
+            if now >= self.shortcut_until:
+                self.index, self.locked = self.shortcut_return
+                self.shortcut_return = None
+                self.changed = now
+            return
+        if self.rotate and not self.locked and now - self.changed >= self.interval:
+            self.move(1)
+
+    def button_action(self, cmd):
+        settings = self.settings.get("buttons")
+        if not isinstance(settings, dict):
+            settings = {}
+        action = settings.get(BUTTONS[cmd], "legacy")
+        if not isinstance(action, str) or action not in BUTTON_ACTIONS:
+            action = "legacy"
+        if action == "legacy":
+            music = "spotify" in self.current_widgets()
+            return {"BTN_UL": "PREV" if music else "PAGE_PREV",
+                    "BTN_UR": "NEXT" if music else "PAGE_NEXT",
+                    "BTN_LL": "TOGGLE" if music else "REFRESH",
+                    "BTN_LR": "PAGE_NEXT"}[cmd]
+        if action == "lock":
+            if self.shortcut_return is not None:
+                self.shortcut_return = None
+                self.locked = True
+            else:
+                self.locked = not self.locked
+            self.changed = time.monotonic()
+            return None
+        if action == "shortcut":
+            target = settings.get("shortcut_screen", "clock")
+            if target not in self.pages:
+                return None
+            try:
+                duration = float(settings.get("shortcut_seconds", 10))
+                if not 2 <= duration <= 300:
+                    duration = 10
+            except (TypeError, ValueError, OverflowError):
+                duration = 10
+            if self.shortcut_return is None:
+                self.shortcut_return = (self.index, self.locked)
+            self.index = self.pages.index(target)
+            self.changed = time.monotonic()
+            self.shortcut_until = self.changed + duration
+            return None
+        return {"previous": "PAGE_PREV", "next": "PAGE_NEXT", "refresh": "REFRESH",
+                "previous_track": "PREV", "next_track": "NEXT", "play_pause": "TOGGLE"}[action]
     def spotify_error(self, error, minimum_delay):
         try:
             delay = max(minimum_delay, int((getattr(error, "headers", None) or {}).get("Retry-After", minimum_delay)))
@@ -157,12 +213,16 @@ class Dashboard:
     def packets(self):
         with self.lock:
             now = time.monotonic()
-            if self.rotate and now - self.changed >= self.interval:
-                self.move(1)
+            self.update_rotation(now)
             page = self.page
+            global_battery = self.settings.get("show_battery", True) is not False
             if page not in self.layouts:
-                return self.widget_frame(page, now)
+                packets = self.widget_frame(page, now)
+                if not global_battery and page != "gif":
+                    packets[0] = "H:W2F0" + packets[0][2:]
+                return packets
             layout, widgets, battery = self.layouts[page]
+            battery = global_battery and battery
             if layout == "full":
                 packets = self.widget_frame(widgets[0], now)
                 # Full custom layouts retain native full-screen renderers.
@@ -212,7 +272,7 @@ class Dashboard:
                     return frame("CPU", f"{cpu:.0f}%", "CPU usage", progress=cpu)
                 if page == "ram":
                     return frame("RAM", f"{ram:.0f}%", "RAM usage", progress=ram)
-                return frame("HOST", f"CPU {cpu:.0f}%", f"RAM {ram:.0f}%", "Host online")
+                return frame("HOST", f"CPU {cpu:.0f}%", f"RAM {ram:.0f}%")
             except (ImportError, OSError, RuntimeError):
                 return frame(page.upper(), "Online", "Stats unavailable")
         data = read_recent_status(ROOT / "status.json")
@@ -243,13 +303,19 @@ class Dashboard:
             delay = screen_refresh_seconds(settings, self.page)
             if self.page in self.layouts and self.page not in (settings.get("screen_refresh_seconds") or {}):
                 delay = min(screen_refresh_seconds(settings, w) for w in self.current_widgets())
-            if self.rotate:
+            if self.shortcut_return is not None:
+                delay = min(delay, max(0, self.shortcut_until - time.monotonic()))
+            elif self.rotate and not self.locked:
                 delay = min(delay, max(0, self.interval - (time.monotonic() - self.changed)))
             return delay
 
     def command(self,cmd):
         if cmd not in COMMANDS:raise ValueError("Unsupported command")
         with self.lock:
+            if cmd in BUTTONS:
+                cmd = self.button_action(cmd)
+                if cmd is None:
+                    return
             if cmd in ("PAGE_NEXT", "PAGE_PREV"):
                 self.move(1 if cmd == "PAGE_NEXT" else -1)
                 return

@@ -22,6 +22,8 @@ bool gifBrightness = false;
 char deviceId[9];
 int battery=-1;
 bool dirty=true, lastConnected=false, displayedMusic=false;
+int musicX=-1, musicY=-1;
+uint32_t lastMusicDraw=0;
 bool receivedPartial=false, acknowledgeFrame=false;
 uint32_t lastPacket=0,lastDraw=0,lastBattery=0,lastButtonChange=0,nextAdvertise=0;
 uint8_t rawButtons=0,stableButtons=0;
@@ -202,9 +204,12 @@ void weatherGraphic(int x, int y, uint8_t kind) {
 }
 
 void musicGraphic(int x, int y, bool playing) {
-  const int bars[] = {5, 12, 8, 15, 6};
+  musicX = x; musicY = y;
+  const int bars[] = {5, 12, 8, 15, 6, 10, 4, 13};
+  unsigned int phase = millis() / 180;
+  display.drawRect(x, y, 16, 16, TSRectangleFilled, TS_8b_Black);
   for (int i = 0; i < 5; ++i) {
-    int height = playing ? bars[i] : 3;
+    int height = playing ? bars[(phase + i * 3) % 8] : 3;
     display.drawRect(x + i * 3, y + 16 - height, 2, height, TSRectangleFilled, TS_8b_Green);
   }
 }
@@ -242,11 +247,11 @@ void drawCompact(const char *code, const char *mainText, const char *aux,
     int iconY = y + (vertical ? 10 : 14);
     if (weather) weatherGraphic(iconX, iconY, icon);
     else musicGraphic(iconX, iconY, frame.playing);
-    if (vertical) { mainY = y + 29; auxY = y + 46; }
+    if (vertical) { mainY = y + 29; auxY = y + 42; }
     else textX = x + 21;
   }
   int remaining = x + width - textX - 2;
-  fittedLine(textX, mainY, remaining, mainText, TS_8b_White, vertical);
+  fittedLine(textX, mainY, remaining, mainText, TS_8b_White);
   if (aux[0]) fittedLine(textX, auxY, remaining, aux, TS_8b_White);
   int value = music ? frame.progress : percentIn(mainText);
   if (vertical && value >= 0) gauge(x + 3, y + 59, width - 6, value, TS_8b_Green);
@@ -269,6 +274,7 @@ void drawSplit(const WidgetLayout &layout) {
 }
 
 void drawUI(){
+  musicX = musicY = -1;
   display.clearScreen();
   WidgetLayout layout;
   if (decodeSplit(frame.header, layout)) {
@@ -301,11 +307,12 @@ void drawUI(){
     fittedLine(2, 48, 92, frame.detail, TS_8b_White);
     gauge(1, 60, 94, frame.progress, TS_8b_Green);
   } else if (!strcmp(header, "HOST") || !strcmp(header, "CODEX")) {
-    fittedLine(2, 12, 92, frame.title, TS_8b_White);
-    gauge(2, 23, 92, percentIn(frame.title), TS_8b_Green);
-    fittedLine(2, 29, 92, frame.subtitle, TS_8b_White);
-    gauge(2, 40, 92, percentIn(frame.subtitle), TS_8b_Green);
-    fittedLine(2, 50, 92, frame.detail, TS_8b_White);
+    bool host = !strcmp(header, "HOST");
+    fittedLine(2, 12, 92, frame.title, TS_8b_White, host);
+    gauge(2, host ? 27 : 23, 92, percentIn(frame.title), TS_8b_Green);
+    fittedLine(2, host ? 35 : 29, 92, frame.subtitle, TS_8b_White, host);
+    gauge(2, host ? 51 : 40, 92, percentIn(frame.subtitle), TS_8b_Green);
+    if (!host || frame.detail[0]) fittedLine(2, host ? 54 : 50, 92, frame.detail, TS_8b_White);
   } else {
     largeLine(12, frame.title);
     largeLine(30, frame.subtitle);
@@ -385,10 +392,10 @@ void loop(){
   if(buttons!=rawButtons){rawButtons=buttons;lastButtonChange=now;}
   if(now-lastButtonChange>=35&&stableButtons!=rawButtons){
     uint8_t pressed=rawButtons&~stableButtons;stableButtons=rawButtons;
-    if(pressed&TSButtonUpperLeft)sendCommand(displayedMusic?"PREV":"PAGE_PREV");
-    else if(pressed&TSButtonLowerLeft)sendCommand(displayedMusic?"TOGGLE":"REFRESH");
-    else if(pressed&TSButtonUpperRight)sendCommand(displayedMusic?"NEXT":"PAGE_NEXT");
-    else if(pressed&TSButtonLowerRight)sendCommand("PAGE_NEXT");
+    if(pressed&TSButtonUpperLeft)sendCommand("BTN_UL");
+    else if(pressed&TSButtonLowerLeft)sendCommand("BTN_LL");
+    else if(pressed&TSButtonUpperRight)sendCommand("BTN_UR");
+    else if(pressed&TSButtonLowerRight)sendCommand("BTN_LR");
   }
   if(now-lastBattery>=15000){lastBattery=now;sampleBattery();}
   const bool gifActive = linkUp && strcmp(frame.header, "GIF") == 0 &&
@@ -403,6 +410,7 @@ void loop(){
   }
   if (gifActive) {
     displayedMusic = false;
+    musicX = musicY = -1;
     dirty = false;
     // Repeated host frames keep the page alive without restarting animation.
     if (acknowledgeFrame) {
@@ -416,5 +424,8 @@ void loop(){
       acknowledgeFrame = false;
       sendCommand("FRAME_OK");
     }
+  } else if (!dirty && musicX >= 0 && frame.playing && now - lastMusicDraw >= 180) {
+    lastMusicDraw = now;
+    musicGraphic(musicX, musicY, true);
   }
 }

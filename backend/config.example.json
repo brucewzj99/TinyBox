@@ -73,5 +73,14 @@
       ],
       "show_battery": true
     }
+  },
+  "show_battery": true,
+  "buttons": {
+    "upper_left": "previous",
+    "upper_right": "next",
+    "lower_left": "lock",
+    "lower_right": "shortcut",
+    "shortcut_screen": "clock",
+    "shortcut_seconds": 10
   }
 }

@@ -165,6 +165,15 @@ Open `backend/config.json` in a text editor. A fresh config lists all screen key
       ],
       "show_battery": true
     }
+  },
+  "show_battery": true,
+  "buttons": {
+    "upper_left": "previous",
+    "upper_right": "next",
+    "lower_left": "lock",
+    "lower_right": "shortcut",
+    "shortcut_screen": "clock",
+    "shortcut_seconds": 10
   }
 }
 ```
@@ -220,7 +229,7 @@ The Agents page counts processes named `codex` and `claude` running on the bridg
 
 Weather defaults to Singapore. Change `weather.latitude` and `weather.longitude` to another location. The bridge fetches current conditions and today's forecast from [Open-Meteo](https://open-meteo.com/), which receives those coordinates. Forecast data defaults to a 15-minute refresh, with a 5-minute minimum. `screen_refresh_seconds.weather` only controls how often the saved reading is sent to the display. Weather and Codex are prefetched while their pages are hidden; failed weather requests retain the previous successful reading (marked with an asterisk) and retry after 60 seconds. Weather data by Open-Meteo, [CC BY 4.0](https://open-meteo.com/en/terms).
 
-Top-left and top-right change tracks on Spotify and change pages elsewhere. Bottom-left toggles playback on Spotify and refreshes elsewhere. Bottom-right goes to the next page. The percentage at the top right is the TinyZero's estimated battery level.
+The example button mapping uses top-left / top-right for previous / next screen, bottom-left to lock or unlock rotation, and bottom-right to open a configurable shortcut temporarily. Existing configurations without a button map retain the legacy contextual controls. Configure the buttons and global battery visibility in the visual editor. The percentage at the top right is the TinyZero's estimated battery level.
 
 ## Spotify setup (optional)
 

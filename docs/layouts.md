@@ -32,3 +32,9 @@ Weather and Codex data are prefetched at bridge startup, including widgets on hi
 ## Hardware validation
 
 Flash the updated sketch, start either bridge, and try a full weather page, music plus weather, and CPU/RAM side by side. Check navigation, readable text, battery visibility, progress, weather loading, reconnection, and the unchanged full-screen GIF. Custom layouts add no BLE packets per frame. Physical hardware validation is still required.
+
+## Button shortcuts and battery
+
+Set `show_battery: false` globally to hide battery on all normal screens; individual custom layouts can also hide it when the global option is on. GIFs always hide it. The example config maps upper-left to previous page, upper-right to next, lower-left to lock/unlock current page, and lower-right to a temporary shortcut. Choose a shortcut screen in the active screen list and a duration of 2–300 seconds (10 by default). The host returns to the original page and prior lock state, with its normal dwell timer restarted. A manual next/previous cancels a shortcut; lock during a shortcut keeps that screen locked. Missing/unavailable shortcuts do nothing. Legacy configurations without a buttons map retain their old context-sensitive behavior; use the editor to change mappings to refresh or Spotify controls. Reflash firmware and update the Android APK to support the physical-button notifications.
+
+Spotify's equalizer animates locally while playing, not from actual audio. Album artwork is not transferred over BLE. The normal host view no longer shows redundant online text.
