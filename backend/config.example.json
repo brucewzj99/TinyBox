@@ -44,5 +44,31 @@
   "spotify": {
     "client_id_env": "SPOTIFY_CLIENT_ID",
     "refresh_seconds": 3
+  },
+  "layouts": {
+    "morning": {
+      "layout": "horizontal",
+      "widgets": [
+        "clock",
+        "weather"
+      ],
+      "show_battery": true
+    },
+    "system_monitor": {
+      "layout": "vertical",
+      "widgets": [
+        "cpu",
+        "ram"
+      ],
+      "show_battery": true
+    },
+    "music_weather": {
+      "layout": "horizontal",
+      "widgets": [
+        "spotify",
+        "weather"
+      ],
+      "show_battery": true
+    }
   }
 }

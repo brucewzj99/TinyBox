@@ -64,4 +64,9 @@ if __name__=="__main__":
     parser.add_argument("--spotify", action=argparse.BooleanOptionalAction, help="Override automatic Spotify setup")
     args=parser.parse_args()
     settings = config()
-    serve(Dashboard(spotify_for_startup(args.spotify, settings), settings))
+    dashboard = Dashboard(spotify_for_startup(args.spotify, settings), settings)
+    dashboard.start_background()
+    try:
+        serve(dashboard)
+    finally:
+        dashboard.close()

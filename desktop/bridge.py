@@ -102,5 +102,11 @@ if __name__=="__main__":
     else:
         sp = spotify_for_startup(args.spotify, settings, interactive=True)
         address = args.address if args.address is not None else env_value("TINYBOX_ADDRESS")
-        try:asyncio.run(run(Dashboard(sp, settings), address, settings, debug=args.debug))
-        except KeyboardInterrupt:pass
+        dashboard = Dashboard(sp, settings)
+        dashboard.start_background()
+        try:
+            asyncio.run(run(dashboard, address, settings, debug=args.debug))
+        except KeyboardInterrupt:
+            pass
+        finally:
+            dashboard.close()
