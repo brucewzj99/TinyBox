@@ -1,4 +1,5 @@
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
 from threading import Event
@@ -84,24 +85,36 @@ class TestSpotifyWorker(unittest.TestCase):
 
 
 class TestSpotifyStartup(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.env_file = Path(folder.name) / ".env"
+        env_patch = patch("settings.ENV_FILE", self.env_file)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+
     @patch("dashboard.spotify_auth")
     def test_unset_or_explicitly_disabled_skips_auth(self, auth):
-        with patch.dict("dashboard.os.environ", {}, clear=True):
-            self.assertIsNone(spotify_for_startup(None))
-        with patch.dict("dashboard.os.environ", {"SPOTIPY_CLIENT_ID": "example"}):
-            self.assertIsNone(spotify_for_startup(False, interactive=True))
+        with patch.dict("settings.os.environ", {}, clear=True):
+            self.assertIsNone(spotify_for_startup(None, {}))
+        self.env_file.write_text("SPOTIPY_CLIENT_ID=example\n", encoding="utf-8")
+        self.assertIsNone(spotify_for_startup(False, {}, interactive=True))
+        self.assertIsNone(spotify_for_startup(None, {"screens": ["clock", "host"]}))
         auth.assert_not_called()
 
     @patch("dashboard.spotify_auth")
-    def test_configured_startup_uses_cached_auth_without_prompting(self, auth):
-        with patch.dict("dashboard.os.environ", {"SPOTIPY_CLIENT_ID": " example "}):
-            self.assertIs(spotify_for_startup(None, interactive=True), auth.return_value)
-        auth.assert_called_once_with(interactive=False)
+    def test_configured_startup_reads_custom_dotenv_key_without_prompting(self, auth):
+        self.env_file.write_text('DESK_SPOTIFY_ID="example"\n', encoding="utf-8-sig")
+        settings = {"spotify": {"client_id_env": "DESK_SPOTIFY_ID"}}
+        with patch.dict("settings.os.environ", {}, clear=True):
+            self.assertIs(spotify_for_startup(None, settings, interactive=True), auth.return_value)
+        auth.assert_called_once_with("example", interactive=False)
 
     @patch("dashboard.spotify_auth", side_effect=RuntimeError("Missing cache"))
     def test_missing_cache_leaves_other_screens_available(self, auth):
-        with patch.dict("dashboard.os.environ", {"SPOTIPY_CLIENT_ID": "example"}), patch("builtins.print"):
-            dashboard = Dashboard(spotify_for_startup(None), {"screens": ["spotify", "clock"]})
+        settings = {"screens": ["spotify", "clock"]}
+        with patch.dict("settings.os.environ", {"SPOTIPY_CLIENT_ID": "example"}), patch("builtins.print"):
+            dashboard = Dashboard(spotify_for_startup(None, settings), settings)
         self.assertEqual(dashboard.pages, ["clock"])
 
 

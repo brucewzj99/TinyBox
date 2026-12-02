@@ -1,10 +1,12 @@
 {
   "screens": [
     "clock",
-    "spotify",
     "host",
-    "status"
+    "spotify"
   ],
   "auto_rotate": true,
-  "rotation_seconds": 15
+  "rotation_seconds": 15,
+  "spotify": {
+    "client_id_env": "SPOTIPY_CLIENT_ID"
+  }
 }

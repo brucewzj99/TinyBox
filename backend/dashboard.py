@@ -3,16 +3,14 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 import datetime as dt
 import json
 import os
-from pathlib import Path
 import secrets
 import textwrap
 from threading import Lock
 import time
 import unicodedata
 from codex_usage import CodexUsage
+from settings import ROOT, DEFAULT_SCREENS, config, spotify_client_id
 
-ROOT = Path(__file__).resolve().parent
-CONFIG = ROOT / "config.json"
 CACHE = ROOT / ".spotify-token-cache"
 SCOPES = "user-read-playback-state user-read-currently-playing user-modify-playback-state"
 REDIRECT = "http://127.0.0.1:8888/callback"
@@ -44,30 +42,31 @@ def spotify_frame(state):
     progress=round(100*(state.get("progress_ms") or 0)/duration) if duration else 0
     return frame("SPOTIFY",lines[0],second,artist,state.get("is_playing"),progress)
 
-def config():
-    return json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
-
-def spotify_auth(interactive=False):
+def spotify_auth(client_id, interactive=False):
     import spotipy
     from spotipy.oauth2 import SpotifyPKCE
     from spotipy.cache_handler import CacheFileHandler
-    cid=os.environ.get("SPOTIPY_CLIENT_ID","").strip()
-    if not cid and interactive: cid=input("Spotify Client ID: ").strip()
-    if not cid: raise RuntimeError("Set SPOTIPY_CLIENT_ID.")
+    if not client_id and interactive:
+        client_id = input("Spotify Client ID: ").strip()
+    if not client_id:
+        raise RuntimeError("Set the Spotify Client ID in .env.")
     if os.name!="nt": os.umask(0o077)
     cache=CacheFileHandler(cache_path=str(CACHE))
-    oauth=SpotifyPKCE(client_id=cid, redirect_uri=REDIRECT, scope=SCOPES, state=secrets.token_urlsafe(24),cache_handler=cache,open_browser=interactive,requests_timeout=4)
+    oauth=SpotifyPKCE(client_id=client_id, redirect_uri=REDIRECT, scope=SCOPES, state=secrets.token_urlsafe(24),cache_handler=cache,open_browser=interactive,requests_timeout=4)
     if not interactive and not oauth.validate_token(cache.get_cached_token()):
         raise RuntimeError("No valid Spotify cache. Authorize on PC and transfer cache privately.")
     if interactive: oauth.get_access_token()
     return spotipy.Spotify(auth_manager=oauth,requests_timeout=8,retries=0,status_retries=0)
 
 
-def spotify_for_startup(enabled, interactive=False):
-    if enabled is False or (enabled is None and not os.environ.get("SPOTIPY_CLIENT_ID", "").strip()):
+def spotify_for_startup(enabled, settings, interactive=False):
+    if enabled is False or "spotify" not in settings.get("screens", DEFAULT_SCREENS):
+        return None
+    client_id = spotify_client_id(settings)
+    if not client_id and enabled is None:
         return None
     try:
-        return spotify_auth(interactive=interactive and enabled is True)
+        return spotify_auth(client_id, interactive=interactive and enabled is True)
     except Exception as error:
         print(f"Spotify unavailable ({type(error).__name__}). Authorize on desktop with --auth-only and check the local cache.", flush=True)
         return None
@@ -78,7 +77,7 @@ class Dashboard:
         self.spotify=spotify
         settings=config() if settings is None else settings
         allowed={"clock","spotify","host","status","codex"}
-        self.pages=[p for p in settings.get("screens",["clock","spotify","host","status"]) if p in allowed and (p!="spotify" or spotify)]
+        self.pages=[p for p in settings.get("screens", DEFAULT_SCREENS) if p in allowed and (p!="spotify" or spotify)]
         if not self.pages: self.pages=["clock"]
         self.interval=max(5,int(settings.get("rotation_seconds",15)))
         self.rotate=settings.get("auto_rotate",True)
@@ -136,7 +135,8 @@ class Dashboard:
         if page=="host":
             try:
                 import psutil
-                return frame("HOST",f"CPU {psutil.cpu_percent()}%",f"RAM {psutil.virtual_memory().percent}%", "Host online")
+                cpu = psutil.cpu_percent(interval=0.1)
+                return frame("HOST",f"CPU {cpu}%",f"RAM {psutil.virtual_memory().percent}%", "Host online")
             except (ImportError,OSError,RuntimeError):
                 return frame("HOST","Online","Stats unavailable")
         # Optional external status producer. No invented usage values.

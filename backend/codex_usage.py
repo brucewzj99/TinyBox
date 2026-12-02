@@ -2,8 +2,8 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import json
-import os
 import time
+from settings import env_value
 
 REFRESH_SECONDS = 300
 
@@ -37,7 +37,7 @@ async def exchange(process):
 
 
 async def read_limits():
-    binary = os.environ.get("TINYBOX_CODEX_BIN") or "codex"
+    binary = env_value("TINYBOX_CODEX_BIN") or "codex"
     process = await asyncio.create_subprocess_exec(
         binary, "app-server", "--listen", "stdio://",
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,

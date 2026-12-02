@@ -1,6 +1,6 @@
 # Android / OnePlus deployment
 
-Development preview: Android bridge has not yet been tested on physical hardware. The phone must stay within BLE range. Termux/Ubuntu runs the Python API, and the native Android service handles BLE. Hermes is optional and independent.
+The Android bridge is a development preview. Run the [PC bridge](../README.md#run-tinybox-on-your-pc) when you want the display to show PC stats. Use this guide when the phone will host TinyBox. Termux/Ubuntu runs the Python API, and the native Android service handles BLE. Hermes is optional and independent.
 
 ## Backend
 
@@ -58,6 +58,8 @@ Use the PC authorization flow documented in README. Copy backend/.spotify-token-
     .venv/bin/python backend/tinybox.py
 
 Stop the existing backend before launching this one. Run with the same Client ID used to authorize the cache. With an empty Client ID or invalid cache, the backend serves the other pages and skips Spotify. Use `--no-spotify` to temporarily disable it. If the cache is invalid, authorize on the PC again.
+
+You can also copy `.env.example` to `.env` in the project root and set the value there. To choose the page order and the Spotify variable name, copy `backend/config.example.json` to `backend/config.json`. [Configuration guide](../README.md#choose-your-screens)
 
 Check play/pause, previous and next with an active Spotify Connect device. The backend waits up to eight seconds for the result of a Spotify command. If a command times out, check playback before pressing again.
 

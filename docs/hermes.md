@@ -15,4 +15,4 @@ For custom status display, have a local trusted collector write backend/status.j
     temp.write_text(json.dumps({"header":"HERMES","title":"Online","subtitle":"Agent healthy","detail":"Local monitor","updated_at":time.time()}))
     temp.replace(path)
 
-Determine real Hermes status with a read-only check before writing it. For Codex quota, enable the separate `codex` page in the [screen list](../README.md#screens-and-controls) and sign in to the Codex CLI on the bridge host.
+Determine real Hermes status with a read-only check before writing it. For Codex quota, enable the separate `codex` page in the [screen list](../README.md#choose-your-screens) and sign in to the Codex CLI on the bridge host.
