@@ -83,14 +83,24 @@ With a virtual environment already active and the dependencies installed, run `p
 
 ## Choose your screens
 
-Open `backend/config.json` in a text editor. A fresh config lists all screen keys in slideshow order. Remove keys to hide pages and reorder the array to change the sequence. If you already have a config, add any missing keys you want to show. The starter config looks like this:
+Open `backend/config.json` in a text editor. A fresh config lists all screen keys in slideshow order. Remove keys to hide pages and reorder the array to change the sequence. If you already have a config, add any missing keys you want to show. The starter config includes suggested per-screen durations. The GIF page is opt-in; add `gif` to the screen list to enable it. Set `screen_rotation_seconds` to `{}` to use the same duration for every screen. The starter config looks like this:
 
 ```json
 {
   "screens": ["clock", "host", "spotify", "codex", "claude", "agents", "weather", "status"],
   "auto_rotate": true,
   "rotation_seconds": 15,
-  "screen_rotation_seconds": {},
+  "screen_rotation_seconds": {
+    "clock": 9,
+    "host": 5,
+    "spotify": 30,
+    "codex": 5,
+    "claude": 5,
+    "agents": 5,
+    "weather": 5,
+    "status": 10,
+    "gif": 30
+  },
   "screen_refresh_seconds": {
     "clock": 1,
     "host": 3,
