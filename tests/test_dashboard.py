@@ -119,7 +119,7 @@ class TestSpotifyStartup(unittest.TestCase):
     def test_unset_or_explicitly_disabled_skips_auth(self, auth):
         with patch.dict("settings.os.environ", {}, clear=True):
             self.assertIsNone(spotify_for_startup(None, {}))
-        self.env_file.write_text("SPOTIPY_CLIENT_ID=example\n", encoding="utf-8")
+        self.env_file.write_text("SPOTIFY_CLIENT_ID=example\n", encoding="utf-8")
         self.assertIsNone(spotify_for_startup(False, {}, interactive=True))
         self.assertIsNone(spotify_for_startup(None, {"screens": ["clock", "host"]}))
         auth.assert_not_called()
@@ -135,7 +135,7 @@ class TestSpotifyStartup(unittest.TestCase):
     @patch("dashboard.spotify_auth", side_effect=RuntimeError("Missing cache"))
     def test_missing_cache_leaves_other_screens_available(self, auth):
         settings = {"screens": ["spotify", "clock"]}
-        with patch.dict("settings.os.environ", {"SPOTIPY_CLIENT_ID": "example"}), patch("builtins.print"):
+        with patch.dict("settings.os.environ", {"SPOTIFY_CLIENT_ID": "example"}), patch("builtins.print"):
             dashboard = Dashboard(spotify_for_startup(None, settings), settings)
         self.assertEqual(dashboard.pages, ["clock"])
 

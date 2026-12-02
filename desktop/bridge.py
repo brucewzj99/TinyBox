@@ -34,7 +34,7 @@ async def handle_buttons(dashboard, queue, refresh):
             print("Command failed:", type(e).__name__, flush=True)
 
 
-async def run(dashboard, address, settings):
+async def run(dashboard, address, settings, debug=False):
     while True:
         try:
             print("Scanning for TinyBox...",flush=True)
@@ -42,7 +42,9 @@ async def run(dashboard, address, settings):
             if not device:
                 await asyncio.sleep(3);continue
             async with BleakClient(device) as client:
-                print("Connected:",device.address,flush=True)
+                print("Connected to TinyBox", flush=True)
+                if debug:
+                    print("Device:", device.address, flush=True)
                 service=client.services.get_service(SERVICE)
                 if not service:raise RuntimeError("UART service missing")
                 chars=service.characteristics
@@ -65,7 +67,8 @@ async def run(dashboard, address, settings):
                         for packet in packets:
                             await client.write_gatt_char(rx,packet.encode("ascii"),response="write" in rx.properties)
                             await asyncio.sleep(.15)
-                        print(" | ".join(packets),flush=True)
+                        if debug:
+                            print(" | ".join(packets), flush=True)
                         remaining = next_delay - (time.monotonic() - frame_started)
                         if remaining > 0:
                             with suppress(asyncio.TimeoutError):
@@ -75,7 +78,9 @@ async def run(dashboard, address, settings):
                     with suppress(asyncio.CancelledError):
                         await buttons
         except Exception as e:
-            print("BLE error:",type(e).__name__,str(e)[:150],flush=True)
+            print("BLE error:", type(e).__name__, flush=True)
+            if debug:
+                print(str(e)[:150], flush=True)
             await asyncio.sleep(4)
 
 if __name__=="__main__":
@@ -84,6 +89,7 @@ if __name__=="__main__":
     p.add_argument("--auth-only",action="store_true")
     p.add_argument("--setup", action="store_true", help="Create the local config and .env files")
     p.add_argument("--address", help="Override TINYBOX_ADDRESS")
+    p.add_argument("--debug", action="store_true", help="Print BLE addresses, display contents and detailed errors; may contain private data")
     args=p.parse_args()
     prepare_desktop_files()
     if args.setup:
@@ -96,5 +102,5 @@ if __name__=="__main__":
     else:
         sp = spotify_for_startup(args.spotify, settings, interactive=True)
         address = args.address if args.address is not None else env_value("TINYBOX_ADDRESS")
-        try:asyncio.run(run(Dashboard(sp, settings), address, settings))
+        try:asyncio.run(run(Dashboard(sp, settings), address, settings, debug=args.debug))
         except KeyboardInterrupt:pass

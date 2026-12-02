@@ -1,7 +1,6 @@
 """Shared dashboard and Spotify integration. No Bluetooth dependencies."""
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 import datetime as dt
-import json
 import os
 import secrets
 import textwrap
@@ -9,7 +8,7 @@ from threading import Lock
 import time
 import unicodedata
 from codex_usage import CodexUsage, DEFAULT_REFRESH_SECONDS
-from extra_screens import Weather, claude_status, local_agents
+from extra_screens import Weather, claude_status, local_agents, read_recent_status
 from settings import ROOT, DEFAULT_SCREENS, config, screen_refresh_seconds, spotify_client_id
 
 CACHE = ROOT / ".spotify-token-cache"
@@ -81,7 +80,7 @@ class Dashboard:
     def __init__(self, spotify=None, settings=None):
         self.spotify=spotify
         settings=config() if settings is None else settings
-        allowed={"clock","spotify","host","status","codex","claude","agents","weather"}
+        allowed=set(DEFAULT_SCREENS)
         self.pages=[p for p in settings.get("screens", DEFAULT_SCREENS) if p in allowed and (p!="spotify" or spotify)]
         if not self.pages: self.pages=["clock"]
         self.interval=max(2,int(settings.get("rotation_seconds",15)))
@@ -156,11 +155,9 @@ class Dashboard:
             except (ImportError,OSError,RuntimeError):
                 return frame("HOST","Online","Stats unavailable")
         # Optional external status producer. No invented usage values.
-        try:
-            data=json.loads((ROOT/"status.json").read_text())
-            age=time.time()-float(data["updated_at"])
-            if 0<=age<=120:return frame(data.get("header","STATUS"),data.get("title"),data.get("subtitle"),data.get("detail"))
-        except (OSError,ValueError,KeyError,TypeError):pass
+        data = read_recent_status(ROOT / "status.json")
+        if data is not None:
+            return frame(data.get("header", "STATUS"), data.get("title"), data.get("subtitle"), data.get("detail"))
         return frame("STATUS","TinyBox online","No status feed","Host running")
 
     def next_refresh_delay(self, settings):

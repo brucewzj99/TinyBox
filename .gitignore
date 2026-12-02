@@ -5,6 +5,8 @@ __pycache__/
 .cache*
 .bridge-key
 .env
+.env.*
+!.env.example
 backend/config.json
 backend/status.json
 backend/claude-status.json

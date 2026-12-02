@@ -23,24 +23,34 @@ def local_agents():
     return f"Codex: {counts['codex']}", f"Claude: {counts['claude']}", "Local processes"
 
 
+def read_recent_status(path, max_age=120):
+    """Return a fresh status object, or None for missing or invalid data."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict):
+            return None
+        age = time.time() - float(data["updated_at"])
+        if 0 <= age <= max_age:
+            return data
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        pass
+    return None
+
+
 def claude_status():
     agents = local_agents()
     if agents[0] == "Stats missing":
         return agents
-    try:
-        data = json.loads((ROOT / "claude-status.json").read_text(encoding="utf-8"))
-        age = time.time() - float(data["updated_at"])
-        if 0 <= age <= 120:
-            return agents[1], data.get("title", "Usage unknown"), data.get("detail", "")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        pass
+    data = read_recent_status(ROOT / "claude-status.json")
+    if data is not None:
+        return agents[1], data.get("title", "Usage unknown"), data.get("detail", "")
     return agents[1], "Usage unknown", "Local processes"
 
 
 def weather_forecast(latitude, longitude):
     query = urlencode({
         "latitude": latitude, "longitude": longitude,
-        "current": "temperature_2m,weather_code",
+        "current": "temperature_2m",
         "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
         "timezone": "auto", "forecast_days": 1,
     })
