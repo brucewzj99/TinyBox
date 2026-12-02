@@ -145,6 +145,7 @@ public class BridgeService extends Service {
         @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int code){h.post(()->{
             if(g!=gatt)return;if(code!=BluetoothGatt.GATT_SUCCESS){fail("Notification subscription failed");return;}
             h.removeCallbacks(timeout);ready=true;status("Bluetooth connected; waiting for data");
+            if (!stopped) io.execute(this::pollAndSchedule);
         });}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int code){h.post(()->{
             if(g!=gatt||!writing||c!=write)return;
