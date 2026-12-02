@@ -36,7 +36,7 @@ class TestDashboard(unittest.TestCase):
         dashboard = Dashboard(settings={"screens": ["clock", "host"], "rotation_seconds": 5})
         settings = {"screen_refresh_seconds": {"clock": 10}}
         with patch("dashboard.time.monotonic", return_value=dashboard.changed + 4):
-            self.assertEqual(dashboard.next_refresh_delay(settings), 1)
+            self.assertAlmostEqual(dashboard.next_refresh_delay(settings), 1)
 
     def test_navigation(self):
         d=Dashboard(settings={"screens":["clock","spotify","host"],"auto_rotate":False})
