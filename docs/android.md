@@ -33,7 +33,7 @@ On Android 8–11 the service can try the last known address when the OS restric
 
 ## Optional GIF screen
 
-Add `gif` to the Python backend's `screens` list in `backend/config.json`, then restart the backend. The Android app relays the existing five-packet display frame; no APK update or media permission is required. Install the updated firmware and follow the [GIF setup guide](gif.md) for a custom animation.
+Add `gif` to the Python backend's `screens` list in `backend/config.json`, then restart the backend. The Android app relays the existing five-packet display frame; no media permission is required. Use the updated APK to follow per-screen rotation and refresh timing; older APKs still select the GIF using their fixed three-second polling interval. Install the updated firmware and follow the [GIF setup guide](gif.md) for a custom animation.
 
 ## Hardware smoke test
 

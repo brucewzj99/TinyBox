@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from PIL import Image
+from PIL import Image, ImageSequence
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "firmware"))
@@ -45,3 +45,27 @@ class TestGif(unittest.TestCase):
             Image.new("RGB", (4, 4)).save(source)
             with self.assertRaises(ValueError):
                 convert(source)
+
+    def test_matches_original_png_pipeline_pixel_for_pixel(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "transparent.gif"
+            image = Image.new("P", (19, 13))
+            image.putpalette([255, 0, 255, 0, 255, 0, 250, 130, 45] + [0] * 759)
+            for y in range(13):
+                for x in range(19):
+                    image.putpixel((x, y), (x + y) % 3)
+            image.save(source, transparency=0, duration=30)
+            frames, delays = convert(source)
+            with Image.open(source) as gif:
+                for i, frame in enumerate(ImageSequence.Iterator(gif)):
+                    frame = frame.convert("RGBA")
+                    ratio = max(96 / frame.width, 64 / frame.height)
+                    resized = frame.resize((int(frame.width * ratio), int(frame.height * ratio)), Image.Resampling.LANCZOS)
+                    left = (resized.width - 96) // 2
+                    top = (resized.height - 64) // 2
+                    png = Path(directory) / "original.png"
+                    resized.crop((left, top, left + 96, top + 64)).save(png)
+                    with Image.open(png) as original:
+                        expected = bytes((int(round(r / 255 * 7)) << 5) | (int(round(g / 255 * 7)) << 2) | int(round(b / 255 * 3)) for r, g, b in original.convert("RGB").getdata())
+                    self.assertEqual(frames[i], expected)
+            self.assertEqual(delays, [30])

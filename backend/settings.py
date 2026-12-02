@@ -35,6 +35,24 @@ def config():
     return json.loads(CONFIG.read_text(encoding="utf-8-sig"))
 
 
+def rotation_seconds(settings, page=None):
+    """Global dwell time, optionally overridden for an individual screen."""
+    def duration(value, fallback):
+        try:
+            seconds = float(value)
+            if not math.isfinite(seconds):
+                return fallback
+            return max(2, seconds)
+        except (ValueError, TypeError, OverflowError):
+            return fallback
+
+    default = duration(settings.get("rotation_seconds", 15), 15)
+    overrides = settings.get("screen_rotation_seconds", {})
+    if page is not None and isinstance(overrides, dict):
+        return duration(overrides.get(page, default), default)
+    return default
+
+
 def display_refresh_seconds(settings):
     seconds = float(settings.get("display_refresh_seconds", 1))
     return max(1, seconds) if math.isfinite(seconds) else 1

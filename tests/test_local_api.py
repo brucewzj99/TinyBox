@@ -18,6 +18,7 @@ class TestLocalAPI(unittest.TestCase):
         self.root = Path(folder.name)
         self.dashboard = Mock()
         self.dashboard.packets.return_value = ["H:CLOCK", "T:12:00", "U:", "A:", "P:0000"]
+        self.dashboard.next_refresh_delay.return_value = 2.5
         with patch("tinybox.ROOT", self.root):
             self.server = create_server(self.dashboard, port=0)
         self.addCleanup(self.server.server_close)
@@ -47,7 +48,7 @@ class TestLocalAPI(unittest.TestCase):
         self.dashboard.command.assert_not_called()
 
     def test_authenticated_reads_and_commands(self):
-        self.assertEqual(self.request("GET", "/packets", key=self.key), (200, {"packets": self.dashboard.packets.return_value}))
+        self.assertEqual(self.request("GET", "/packets", key=self.key), (200, {"packets": self.dashboard.packets.return_value, "next_poll_ms": 2500}))
         self.assertEqual(self.request("POST", "/command", '{"command":"PAGE_NEXT"}', key=self.key), (200, {"ok": True}))
         self.dashboard.command.assert_called_once_with("PAGE_NEXT")
 
@@ -57,3 +58,8 @@ class TestLocalAPI(unittest.TestCase):
                 self.assertEqual(self.request("POST", "/command", body, key=self.key)[0], 400)
         self.dashboard.command.assert_not_called()
         self.assertEqual(self.request("GET", "/unknown", key=self.key)[0], 404)
+
+    def test_poll_delay_is_bounded(self):
+        for value, expected in [(0, 1000), (30, 25000)]:
+            self.dashboard.next_refresh_delay.return_value = value
+            self.assertEqual(self.request("GET", "/packets", key=self.key)[1]["next_poll_ms"], expected)

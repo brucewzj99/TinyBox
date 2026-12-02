@@ -17,6 +17,7 @@ TinyScreen display(TinyScreenDefault);
 Frame frame;
 FrameReceiver receiver;
 GifClock gifClock;
+bool gifBrightness = false;
 char deviceId[9];
 int battery=-1;
 bool dirty=true, lastConnected=false, displayedMusic=false;
@@ -245,6 +246,11 @@ void loop(){
   if(now-lastBattery>=15000){lastBattery=now;sampleBattery();}
   const bool gifActive = linkUp && strcmp(frame.header, "GIF") == 0 &&
                          strcmp(frame.title, "Animation") == 0;
+  if (gifActive != gifBrightness) {
+    display.setBrightness(gifActive ? 10 : 5);
+    gifBrightness = gifActive;
+    dirty = true;
+  }
   if (gifClock.update(gifActive, now, gifDurations, gifFrameCount)) {
     drawGifFrame(gifClock.index());
   }

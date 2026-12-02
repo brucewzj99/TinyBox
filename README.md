@@ -90,6 +90,7 @@ Open `backend/config.json` in a text editor. A fresh config lists all screen key
   "screens": ["clock", "host", "spotify", "codex", "claude", "agents", "weather", "status"],
   "auto_rotate": true,
   "rotation_seconds": 15,
+  "screen_rotation_seconds": {},
   "screen_refresh_seconds": {
     "clock": 1,
     "host": 3,
@@ -132,10 +133,26 @@ Set `auto_rotate` to `false` to change pages with the buttons only. Spotify is s
 
 | Setting | What it controls |
 | --- | --- |
-| `rotation_seconds` | Time on each page. Defaults to 15 seconds, with a two-second minimum. |
+| `rotation_seconds` | Default time on each page (15 seconds, minimum 2). |
+| `screen_rotation_seconds` | Optional per-screen dwell-time overrides, in seconds. Leave empty to use the same duration for every screen. Unlisted or invalid overrides use the global duration. |
 | `screen_refresh_seconds` | How often each visible screen is sent to the TinyScreen. Defaults are clock 1s, host 3s, Spotify 3s, Codex 10s, and status 5s. Values are limited to 1–25 seconds. |
 | `spotify.refresh_seconds` | How often to request playback from Spotify while its page is visible. Defaults to 3 seconds, with a 3-second minimum. |
 | `codex.refresh_seconds` | How often to check Codex quota while its page is visible. Defaults to 60 seconds, with a 30-second minimum for automatic checks. |
+
+For example, to show weather for 5 seconds, Spotify for 30 seconds and GIF for 60 seconds, while leaving other screens at 15 seconds:
+
+```json
+{
+  "rotation_seconds": 15,
+  "screen_rotation_seconds": {
+    "weather": 5,
+    "spotify": 30,
+    "gif": 60
+  }
+}
+```
+
+Merge these fields into your existing configuration. Rotation controls how long a page stays visible; refresh controls how often its data is updated. Manual navigation resets the dwell timer. With `auto_rotate: false`, dwell times are ignored. Desktop and updated Android bridges follow the backend's timing, subject to BLE transfer latency and Android scheduling.
 
 Recommended starting ranges are clock 1 second, host 2–5 seconds, Spotify 3–10 seconds, Codex display 5–15 seconds, and status 2–10 seconds. Spotify API requests and Codex quota checks use their separate settings. Page rotation and button presses can trigger an earlier screen update. Existing `display_refresh_seconds` configurations continue to apply to every screen until you add `screen_refresh_seconds`. Restart TinyBox after editing the configuration.
 

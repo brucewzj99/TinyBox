@@ -27,7 +27,7 @@ This is an example of the relevant settings; preserve the rest of your configura
 
        python firmware/convert_gif.py "path/to/animation.gif"
 
-   This creates `firmware/TinyBox/GifFrames.h`. The converter center-crops the image, composites transparency on black, converts pixels to RGB332 and samples at most 16 frames, retaining approximate frame delays. You can choose a smaller limit with `--max-frames 8`.
+   This creates `firmware/TinyBox/GifFrames.h`. The converter uses the original project's RGBA LANCZOS resize, integer centre crop, then RGB conversion (without black compositing) and original RGB332 rounding. It samples at most 16 frames, retaining GIF frame delays and combining skipped delays. You can choose a smaller limit with `--max-frames 8`.
 4. Follow the [firmware upload instructions](../README.md#quick-start-flash-the-display) to compile and upload the sketch. If the build exceeds flash capacity, reduce the number of frames.
 5. Restart the bridge and navigate to `gif`.
 
@@ -35,7 +35,7 @@ The header is ignored by Git to avoid accidentally publishing personal images. D
 
 ## Limits
 
-Each full-color frame occupies 6,144 bytes of flash (at most 98,304 bytes for 16 frames). The firmware advances one frame at a time without blocking delays, preserves button handling, and sends acknowledgments using the existing BLE protocol. GIF delays are bounded to 50–10,000 ms and sampling may reduce smoothness. The host must stay connected; disconnecting or losing host updates returns the display to its waiting state. The GIF is full-screen, so the normal battery and header overlays are hidden.
+Each full-color frame occupies 6,144 bytes of flash (at most 98,304 bytes for 16 frames). The firmware advances one frame at a time without blocking delays, preserves button handling, and sends acknowledgments using the existing BLE protocol. GIF delays are bounded to 10–10,000 ms (100 ms fallback when missing or zero) and sampling may reduce smoothness. The host must stay connected; disconnecting or losing host updates returns the display to its waiting state. The GIF is full-screen, so the normal battery and header overlays are hidden. GIF brightness is 10, matching the original project; other pages return to brightness 5. Set `screen_rotation_seconds.gif` to control how long the GIF stays visible independently of the frame delays.
 
 ## Hardware smoke test
 
