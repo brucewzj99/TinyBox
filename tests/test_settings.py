@@ -36,7 +36,8 @@ class TestLocalSettings(unittest.TestCase):
             with patch("settings.ROOT", backend), patch("settings.CONFIG", config_file), patch("settings.ENV_FILE", env_file):
                 prepare_desktop_files()
                 self.assertEqual(config()["screens"], ["clock", "host", "spotify", "codex", "claude", "agents", "weather", "status"])
-                self.assertEqual(config()["screen_rotation_seconds"], {"clock": 9, "host": 5, "spotify": 30, "codex": 5, "claude": 5, "agents": 5, "weather": 5, "status": 10, "gif": 30})
+                self.assertEqual(config()["screen_rotation_seconds"], {"clock": 9, "host": 5, "spotify": 30, "codex": 5, "claude": 5, "agents": 5, "weather": 5, "status": 10, "gif": 30, "morning": 10, "system_monitor": 5, "music_weather": 9})
+                self.assertEqual(config()["layouts"]["music_weather"], {"layout": "horizontal", "widgets": ["spotify", "weather"], "show_battery": True})
                 self.assertIn("SPOTIFY_CLIENT_ID=\n", env_file.read_text())
                 custom = {"screens": ["host", "clock"], "auto_rotate": False}
                 config_file.write_text(json.dumps(custom), encoding="utf-8-sig")
