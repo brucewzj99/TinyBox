@@ -81,6 +81,10 @@ python3 -m venv .venv
 
 With a virtual environment already active and the dependencies installed, run `python desktop/bridge.py`. The direct entry point creates the same starter config and `.env`. Append `--setup` to create them and exit, `--auth-only` for Spotify authorization, or `--address` followed by your display's BLE address to select it.
 
+## Visual configurator
+
+Open [docs/configurator/index.html](docs/configurator/index.html) from the cloned repository in your browser. Import your existing `backend/config.json`, add and reorder screens, configure full/top-bottom/left-right layouts, preview widgets and choose timings. Export the complete JSON or save to the opened file in browsers that support file access. The editor works locally without sending configuration data anywhere. Restart the bridge after saving, and use the updated firmware for custom layouts. See [layout guide](docs/layouts.md).
+
 ## Choose your screens
 
 Open `backend/config.json` in a text editor. A fresh config lists all screen keys in slideshow order. Remove keys to hide pages and reorder the array to change the sequence. If you already have a config, add any missing keys you want to show. The starter config includes suggested per-screen durations. The GIF page is opt-in; add `gif` to the screen list to enable it. Set `screen_rotation_seconds` to `{}` to use the same duration for every screen. The starter config looks like this:
@@ -176,7 +180,7 @@ Add `gif` to the `screens` list and restart the bridge. The firmware plays an in
 
 The Agents page counts processes named `codex` and `claude` running on the bridge PC. It is an approximate local process count. Processes may represent idle or background services, and cloud sessions, other machines, WSL, and differently named launchers may not be counted. The Claude page shows the local Claude process count. An optional local producer can write `backend/claude-status.json` with `title`, `detail`, and a current `updated_at` timestamp to show usage or status supplied by that producer. Without a producer, the page says **Usage unknown**.
 
-Weather defaults to Singapore. Change `weather.latitude` and `weather.longitude` to another location. The bridge fetches current conditions and today's forecast from [Open-Meteo](https://open-meteo.com/), which receives those coordinates. Forecast data defaults to a 15-minute refresh, with a 5-minute minimum. `screen_refresh_seconds.weather` only controls how often the saved reading is sent to the display. Weather data by Open-Meteo, [CC BY 4.0](https://open-meteo.com/en/terms).
+Weather defaults to Singapore. Change `weather.latitude` and `weather.longitude` to another location. The bridge fetches current conditions and today's forecast from [Open-Meteo](https://open-meteo.com/), which receives those coordinates. Forecast data defaults to a 15-minute refresh, with a 5-minute minimum. `screen_refresh_seconds.weather` only controls how often the saved reading is sent to the display. Weather and Codex are prefetched while their pages are hidden; failed weather requests retain the previous successful reading (marked with an asterisk) and retry after 60 seconds. Weather data by Open-Meteo, [CC BY 4.0](https://open-meteo.com/en/terms).
 
 Top-left and top-right change tracks on Spotify and change pages elsewhere. Bottom-left toggles playback on Spotify and refreshes elsewhere. Bottom-right goes to the next page. The percentage at the top right is the TinyZero's estimated battery level.
 

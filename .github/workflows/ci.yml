@@ -38,6 +38,8 @@ jobs:
           "$RUNNER_TEMP/test-tinybox-frame"
           g++ -std=c++11 -Wall -Wextra -Werror tests/test_gif_clock.cpp -o "$RUNNER_TEMP/test-tinybox-gif"
           "$RUNNER_TEMP/test-tinybox-gif"
+          g++ -std=c++11 -Wall -Wextra -Werror tests/test_widget_layout.cpp -o "$RUNNER_TEMP/test-tinybox-widgets"
+          "$RUNNER_TEMP/test-tinybox-widgets"
       - uses: arduino/setup-arduino-cli@v2
         with:
           version: '1.6.0'

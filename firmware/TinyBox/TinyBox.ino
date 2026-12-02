@@ -7,6 +7,7 @@
 #include <string.h>
 #include "Frame.h"
 #include "GifAnimation.h"
+#include "WidgetLayout.h"
 #define BLE_DEBUG false
 #define SerialMonitorInterface SerialUSB
 #define PIPE_UART_OVER_BTLE_UART_TX_TX 0
@@ -145,26 +146,171 @@ void drawPageIcon(const char *page) {
   display.endTransfer();
 }
 
+// Small, region-aware renderers; no framebuffer and no image data over BLE.
+void fittedLine(int x, int y, int width, const char *value, uint8_t color, bool large = false) {
+  char text[19];
+  snprintf(text, sizeof(text), "%s", value);
+  for (size_t i = 0; text[i]; ++i) if (text[i] < ' ' || text[i] > '~') text[i] = '?';
+  if (large) display.setFont(liberationSansNarrow_14ptFontInfo);
+  else display.setFont(thinPixel7_10ptFontInfo);
+  size_t n = strlen(text);
+  while (n && display.getPrintWidth(text) > width) text[--n] = '\0';
+  lineAt(x, y, text, color);
+  display.setFont(thinPixel7_10ptFontInfo);
+}
+
+void batteryAt() {
+  char value[8];
+  if (battery < 0) strcpy(value, "--%");
+  else snprintf(value, sizeof(value), "%d%%", battery);
+  fittedLine(67, 0, 29, value, TS_8b_White);
+}
+
+void gauge(int x, int y, int width, int value, uint8_t color) {
+  if (value < 0 || width < 1) return;
+  display.drawRect(x, y, width, 3, TSRectangleFilled, TS_8b_Gray);
+  int filled = width * value / 100;
+  if (filled > 0) display.drawRect(x, y, filled, 3, TSRectangleFilled, color);
+}
+
+void weatherGraphic(int x, int y, uint8_t kind) {
+  // 16x16 RGB332 sprite drawn directly, with sun/cloud/rain/snow/storm variants.
+  uint8_t pixels[256] = {};
+  for (int py = 0; py < 16; ++py) {
+    for (int px = 0; px < 16; ++px) {
+      uint8_t color = TS_8b_Black;
+      int dx = px - 5, dy = py - 5;
+      if (kind == 1 || kind == 2) {
+        if (dx * dx + dy * dy <= 13 || (px == 5 && (py == 0 || py == 10)) ||
+            (py == 5 && (px == 0 || px == 10))) color = TS_8b_Yellow;
+      }
+      if (kind >= 2 && kind <= 6) {
+        int ax = px - 6, ay = py - 7, bx = px - 11, by = py - 8;
+        if (ax * ax + ay * ay <= 16 || bx * bx + by * by <= 9 ||
+            (px >= 2 && px <= 14 && py >= 8 && py <= 11)) color = TS_8b_White;
+        if (py >= 12 && kind == 4 && (px + py) % 4 == 0) color = 0x1f;
+        if (py >= 12 && kind == 5 && px % 5 == 0) color = TS_8b_White;
+        if (kind == 6 && py >= 11 && px == (py < 14 ? 8 : 6)) color = TS_8b_Yellow;
+      }
+      if (kind == 0 && (px == 7 || py == 7) && px >= 4 && px <= 10 && py >= 4 && py <= 10) color = TS_8b_Gray;
+      pixels[py * 16 + px] = color;
+    }
+  }
+  display.setX(x, x + 15); display.setY(y, y + 15);
+  display.startData(); display.writeBuffer(pixels, sizeof(pixels)); display.endTransfer();
+}
+
+void musicGraphic(int x, int y, bool playing) {
+  const int bars[] = {5, 12, 8, 15, 6};
+  for (int i = 0; i < 5; ++i) {
+    int height = playing ? bars[i] : 3;
+    display.drawRect(x + i * 3, y + 16 - height, 2, height, TSRectangleFilled, TS_8b_Green);
+  }
+}
+
+const char *widgetLabel(const char *code) {
+  if (!strcmp(code,"CL")) return "CLOCK";
+  if (!strcmp(code,"WE")) return "WEATHER";
+  if (!strcmp(code,"SP")) return "SPOTIFY";
+  if (!strcmp(code,"HO")) return "HOST";
+  if (!strcmp(code,"CP")) return "CPU";
+  if (!strcmp(code,"RA")) return "RAM";
+  if (!strcmp(code,"CX")) return "CODEX";
+  if (!strcmp(code,"CA")) return "CLAUDE";
+  if (!strcmp(code,"AG")) return "AGENTS";
+  if (!strcmp(code,"RN")) return "RAIN";
+  return "STATUS";
+}
+
+void drawCompact(const char *code, const char *mainText, const char *aux,
+                 int x, int y, int width, int height, int headingWidth) {
+  bool weather = !strcmp(code, "WE");
+  bool music = !strcmp(code, "SP");
+  bool vertical = height == 64;
+  uint8_t icon = 0;
+  if (weather && aux[0] >= '0' && aux[0] <= '6') {
+    icon = aux[0] - '0';
+    ++aux;
+  }
+  fittedLine(x + 2, y, headingWidth, widgetLabel(code), TS_8b_Green);
+  int textX = x + 2;
+  int mainY = y + (vertical ? 22 : 10);
+  int auxY = y + (vertical ? 42 : 22);
+  if (weather || music) {
+    int iconX = vertical ? x + (width - 16) / 2 : x + 2;
+    int iconY = y + (vertical ? 10 : 14);
+    if (weather) weatherGraphic(iconX, iconY, icon);
+    else musicGraphic(iconX, iconY, frame.playing);
+    if (vertical) { mainY = y + 29; auxY = y + 46; }
+    else textX = x + 21;
+  }
+  int remaining = x + width - textX - 2;
+  fittedLine(textX, mainY, remaining, mainText, TS_8b_White, vertical);
+  if (aux[0]) fittedLine(textX, auxY, remaining, aux, TS_8b_White);
+  int value = music ? frame.progress : percentIn(mainText);
+  if (vertical && value >= 0) gauge(x + 3, y + 59, width - 6, value, TS_8b_Green);
+  if (!vertical && music) gauge(x + 21, y + 29, width - 23, frame.progress, TS_8b_Green);
+}
+
+void drawSplit(const WidgetLayout &layout) {
+  char first[9], second[9];
+  splitAux(frame.detail, first, second);
+  bool horizontal = layout.mode == 'H';
+  drawCompact(layout.first, frame.title, first, 0, 0, horizontal ? 96 : 48,
+              horizontal ? 32 : 64, horizontal && layout.battery ? 63 : 44);
+  drawCompact(layout.second, frame.subtitle, second, horizontal ? 0 : 48,
+              horizontal ? 32 : 0, horizontal ? 96 : 48,
+              horizontal ? 32 : 64, horizontal ? 92 : (layout.battery ? 17 : 44));
+  if (horizontal) display.drawRect(0, 31, 96, 1, TSRectangleFilled, TS_8b_Gray);
+  else display.drawRect(47, 0, 1, 64, TSRectangleFilled, TS_8b_Gray);
+  if (layout.battery) batteryAt();
+  displayedMusic = !strcmp(layout.first, "SP") || !strcmp(layout.second, "SP");
+}
+
 void drawUI(){
   display.clearScreen();
-  drawPageIcon(frame.header);
+  WidgetLayout layout;
+  if (decodeSplit(frame.header, layout)) {
+    drawSplit(layout);
+    dirty = false;
+    return;
+  }
+  bool showBattery;
+  const char *header = fullHeader(frame.header, showBattery);
+  drawPageIcon(header);
   char heading[sizeof(frame.header)];
-  snprintf(heading, sizeof(heading), "%s", ble_connection_state ? frame.header : "BLE WAIT");
+  snprintf(heading, sizeof(heading), "%s", ble_connection_state ? header : "BLE WAIT");
   size_t length = strlen(heading);
   for (size_t i = 0; i < length; ++i) {
     if (heading[i] < ' ' || heading[i] > '~') heading[i] = '?';
   }
-  while (length && display.getPrintWidth(heading) > 56) heading[--length] = '\0';
+  while (length && display.getPrintWidth(heading) > (showBattery ? 56 : 84)) heading[--length] = '\0';
   lineAt(10,0,heading,TS_8b_Green);
-  char b[8];if(battery<0)strcpy(b,"--%");else snprintf(b,sizeof(b),"%d%%",battery);
-  lineAt(67,0,b,TS_8b_White);
-  largeLine(12, frame.title);
-  largeLine(30, frame.subtitle);
-  lineAt(0,49,frame.detail,TS_8b_White);
-  displayedMusic = strcmp(frame.header, "SPOTIFY") == 0;
-  if(displayedMusic){
-    display.drawRect(1,60,94,4,TSRectangleFilled,TS_8b_Gray);
-    if(frame.progress>0)display.drawRect(1,60,max(1,94*frame.progress/100),4,TSRectangleFilled,TS_8b_Green);
+  if (showBattery) batteryAt();
+  displayedMusic = strcmp(header, "SPOTIFY") == 0;
+  if (!strcmp(header, "WEATHER") || !strcmp(header, "RAIN")) {
+    weatherGraphic(2, 14, weatherIcon(frame.progress));
+    fittedLine(22, 12, 74, frame.title, TS_8b_White, true);
+    fittedLine(2, 33, 92, frame.subtitle, TS_8b_White);
+    fittedLine(2, 48, 92, frame.detail, TS_8b_White);
+  } else if (displayedMusic) {
+    musicGraphic(2, 14, frame.playing);
+    fittedLine(22, 12, 74, frame.title, TS_8b_White, true);
+    fittedLine(2, 30, 92, frame.subtitle, TS_8b_White, true);
+    fittedLine(2, 48, 92, frame.detail, TS_8b_White);
+    gauge(1, 60, 94, frame.progress, TS_8b_Green);
+  } else if (!strcmp(header, "HOST") || !strcmp(header, "CODEX")) {
+    fittedLine(2, 12, 92, frame.title, TS_8b_White);
+    gauge(2, 23, 92, percentIn(frame.title), TS_8b_Green);
+    fittedLine(2, 29, 92, frame.subtitle, TS_8b_White);
+    gauge(2, 40, 92, percentIn(frame.subtitle), TS_8b_Green);
+    fittedLine(2, 50, 92, frame.detail, TS_8b_White);
+  } else {
+    largeLine(12, frame.title);
+    largeLine(30, frame.subtitle);
+    fittedLine(0, 49, 96, frame.detail, TS_8b_White);
+    if (!strcmp(header, "CPU") || !strcmp(header, "RAM"))
+      gauge(2, 60, 92, percentIn(frame.title), TS_8b_Green);
   }
   dirty=false;
 }

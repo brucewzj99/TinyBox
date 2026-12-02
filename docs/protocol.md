@@ -6,7 +6,13 @@ Every write is one ASCII message of at most 20 bytes: H:header, T:title, U:subti
 
 The opt-in `gif` screen sends the ordinary frame `H:GIF`, `T:Animation`, `U:On TinyScreen`, `A:`, `P:0000`. Firmware treats this as a local animation selector. Repeated complete frames keep the page alive without restarting it; a different page, disconnect or no-data timeout stops playback. No binary image packets or transport changes are needed. Older firmware displays the text instead.
 
-Button notifications are NEXT, PREV, TOGGLE, REFRESH, PAGE_NEXT and PAGE_PREV with an optional trailing NUL. Spotify controls apply on the Spotify page.
+### Widget layout extension (W2)
+
+Custom layouts use the same five packets and 20-byte limit. For a split layout, the header is `W2H1SPWE` (horizontal, battery on, Spotify and weather); `W2V0CPRA` is vertical, battery off, CPU and RAM. T/U contain the two compact primary values; A contains two auxiliary values separated by `|` (maximum eight characters each); P carries Spotify playback state/progress if present. Weather's auxiliary value starts with a single icon category followed by a compact high/low reading. Full layouts use normal preset frames, with an optional `W2F0` header prefix to hide the battery. Weather full-screen uses P for WMO weather code, 100 for unknown. GIF is full-screen only.
+
+Update the firmware and host together for the new renderers. The existing Android and desktop bridges relay the same five packets unchanged. Old firmware cannot interpret the W2 layout fields but continues to render legacy presets.
+
+Button notifications are NEXT, PREV, TOGGLE, REFRESH, PAGE_NEXT and PAGE_PREV with an optional trailing NUL. Spotify controls apply when a visible layout contains Spotify (at most one Spotify widget per layout). Bottom-right always advances the page.
 
 `FRAME_OK` is an optional notification after the firmware draws a complete frame. Android uses it to distinguish a completed GATT write from a displayed frame. The Android app handles the notification locally.
 
