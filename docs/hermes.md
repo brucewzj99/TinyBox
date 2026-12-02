@@ -4,7 +4,7 @@ Ask Hermes to inspect its existing Termux / Ubuntu environment, clone this repos
 
 The companion APK is installed separately using adb from a trusted machine. It must be started with permissions granted and the BLE address and backend key entered; Hermes does not automatically gain Android Bluetooth permissions from proot.
 
-After test mode succeeds, optionally copy the Spotify PKCE token cache privately from the PC and set `SPOTIPY_CLIENT_ID` in the backend process environment. A normal backend start enables Spotify when the ID and cache are available. Run the backend in a dedicated tmux session or your own supervisor. Keep credentials out of Git, prompts, screenshots and public logs.
+After test mode succeeds, optionally copy the Spotify PKCE token cache privately from the PC and set `SPOTIFY_CLIENT_ID` in the backend process environment. The variable name follows `spotify.client_id_env` in the configuration. A normal backend start enables Spotify when the ID and cache are available. Run the backend in a dedicated tmux session or your own supervisor. Keep credentials out of Git, prompts, screenshots and public logs.
 
 For custom status display, have a local trusted collector write backend/status.json atomically. Example in Python:
 

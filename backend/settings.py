@@ -7,8 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / "config.json"
 ENV_FILE = ROOT.parent / ".env"
-DEFAULT_SCREENS = ("clock", "host", "spotify", "codex", "status")
+DEFAULT_SCREENS = ("clock", "host", "spotify", "codex", "claude", "agents", "weather", "status")
 DEFAULT_SPOTIFY_ENV = "SPOTIPY_CLIENT_ID"
+DEFAULT_SCREEN_REFRESH = {"clock": 1, "host": 3, "spotify": 3, "codex": 10, "claude": 5, "agents": 5, "weather": 10, "status": 5}
 
 
 def prepare_desktop_files():
@@ -36,6 +37,15 @@ def config():
 def display_refresh_seconds(settings):
     seconds = float(settings.get("display_refresh_seconds", 1))
     return max(1, seconds) if math.isfinite(seconds) else 1
+
+
+def screen_refresh_seconds(settings, page):
+    values = settings.get("screen_refresh_seconds")
+    if values is None and "display_refresh_seconds" in settings:
+        return min(25, display_refresh_seconds(settings))
+    values = values or {}
+    seconds = float(values.get(page, DEFAULT_SCREEN_REFRESH.get(page, 1)))
+    return min(25, max(1, seconds)) if math.isfinite(seconds) else 1
 
 
 def env_value(name):

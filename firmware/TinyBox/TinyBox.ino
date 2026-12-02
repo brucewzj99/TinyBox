@@ -86,6 +86,31 @@ void lineAt(int x,int y,const char *s,uint8_t color){
   display.fontColor(color,TS_8b_Black);display.setCursor(x,y);display.print(s);
 }
 
+void largeLine(int y, const char *text) {
+  char fitted[19];
+  snprintf(fitted, sizeof(fitted), "%s", text);
+  size_t length = strlen(fitted);
+  for (size_t i = 0; i < length; ++i) {
+    if (fitted[i] < ' ' || fitted[i] > '~') fitted[i] = '?';
+  }
+  display.setFont(liberationSansNarrow_14ptFontInfo);
+  while (length && display.getPrintWidth(fitted) > 94) fitted[--length] = '\0';
+  if (length < strlen(text) && length > 3) {
+    fitted[length - 3] = '.';
+    fitted[length - 2] = '.';
+    fitted[length - 1] = '.';
+    while (length > 3 && display.getPrintWidth(fitted) > 94) {
+      --length;
+      fitted[length - 3] = '.';
+      fitted[length - 2] = '.';
+      fitted[length - 1] = '.';
+      fitted[length] = '\0';
+    }
+  }
+  lineAt(0, y, fitted, TS_8b_White);
+  display.setFont(thinPixel7_10ptFontInfo);
+}
+
 void drawPageIcon(const char *page) {
   // Each byte represents eight pixels in one row of the OLED icon.
   static const uint8_t clock[] = {0x3c, 0x42, 0x89, 0x89, 0x8d, 0x81, 0x42, 0x3c};
@@ -130,15 +155,14 @@ void drawUI(){
   lineAt(10,0,heading,TS_8b_Green);
   char b[8];if(battery<0)strcpy(b,"--%");else snprintf(b,sizeof(b),"%d%%",battery);
   lineAt(67,0,b,TS_8b_White);
-  lineAt(0,13,frame.title,TS_8b_White);
-  lineAt(0,24,frame.subtitle,TS_8b_White);
-  lineAt(0,35,frame.detail,TS_8b_White);
+  largeLine(12, frame.title);
+  largeLine(30, frame.subtitle);
+  lineAt(0,49,frame.detail,TS_8b_White);
   displayedMusic = strcmp(frame.header, "SPOTIFY") == 0;
   if(displayedMusic){
-    display.drawRect(1,47,94,4,TSRectangleFilled,TS_8b_Gray);
-    if(frame.progress>0)display.drawRect(1,47,max(1,94*frame.progress/100),4,TSRectangleFilled,TS_8b_Green);
-    lineAt(0,54,"<",TS_8b_White);lineAt(19,54,frame.playing?"PAUSE":"PLAY",TS_8b_Green);lineAt(85,54,">",TS_8b_White);
-  }else lineAt(0,54,"<  PAGE  >",TS_8b_Gray);
+    display.drawRect(1,60,94,4,TSRectangleFilled,TS_8b_Gray);
+    if(frame.progress>0)display.drawRect(1,60,max(1,94*frame.progress/100),4,TSRectangleFilled,TS_8b_Green);
+  }
   dirty=false;
 }
 void sendCommand(const char *cmd){

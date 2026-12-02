@@ -10,8 +10,8 @@ from dashboard import Dashboard, SpotifyCommandTimeout, frame, spotify_for_start
 class TestDashboard(unittest.TestCase):
     def test_default_pages_include_all_screens_and_skip_unconfigured_spotify(self):
         with_spotify = Dashboard(spotify=Mock(), settings={})
-        self.assertEqual(with_spotify.pages, ["clock", "host", "spotify", "codex", "status"])
-        self.assertEqual(Dashboard(settings={}).pages, ["clock", "host", "codex", "status"])
+        self.assertEqual(with_spotify.pages, ["clock", "host", "spotify", "codex", "claude", "agents", "weather", "status"])
+        self.assertEqual(Dashboard(settings={}).pages, ["clock", "host", "codex", "claude", "agents", "weather", "status"])
 
     def test_frame_bounds(self):
         p=frame("LONG HEADER STRING","你好"+("a"*90),progress=500)
@@ -31,6 +31,12 @@ class TestDashboard(unittest.TestCase):
     def test_slideshow_allows_two_second_rotation(self):
         dashboard = Dashboard(settings={"screens": ["clock", "host"], "rotation_seconds": 2})
         self.assertEqual(dashboard.interval, 2)
+
+    def test_screen_refresh_does_not_delay_slide_rotation(self):
+        dashboard = Dashboard(settings={"screens": ["clock", "host"], "rotation_seconds": 5})
+        settings = {"screen_refresh_seconds": {"clock": 10}}
+        with patch("dashboard.time.monotonic", return_value=dashboard.changed + 4):
+            self.assertEqual(dashboard.next_refresh_delay(settings), 1)
 
     def test_navigation(self):
         d=Dashboard(settings={"screens":["clock","spotify","host"],"auto_rotate":False})

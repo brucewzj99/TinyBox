@@ -54,7 +54,7 @@ Older firmware can display pages without sending an acknowledgment. With it, the
 Use the PC authorization flow documented in README. Copy backend/.spotify-token-cache over SSH privately to the same relative path on the phone. For private repositories or credentials, use your own existing authenticated Git/SSH access. Do not commit the cache. In the phone terminal:
 
     chmod 600 backend/.spotify-token-cache
-    export SPOTIPY_CLIENT_ID="your-client-id"
+    export SPOTIFY_CLIENT_ID="your-client-id"
     .venv/bin/python backend/tinybox.py
 
 Stop the existing backend before launching this one. Run with the same Client ID used to authorize the cache. With an empty Client ID or invalid cache, the backend serves the other pages and skips Spotify. Use `--no-spotify` to temporarily disable it. If the cache is invalid, authorize on the PC again.

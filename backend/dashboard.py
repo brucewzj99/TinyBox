@@ -9,7 +9,8 @@ from threading import Lock
 import time
 import unicodedata
 from codex_usage import CodexUsage, DEFAULT_REFRESH_SECONDS
-from settings import ROOT, DEFAULT_SCREENS, config, spotify_client_id
+from extra_screens import Weather, claude_status, local_agents
+from settings import ROOT, DEFAULT_SCREENS, config, screen_refresh_seconds, spotify_client_id
 
 CACHE = ROOT / ".spotify-token-cache"
 SCOPES = "user-read-playback-state user-read-currently-playing user-modify-playback-state"
@@ -80,11 +81,12 @@ class Dashboard:
     def __init__(self, spotify=None, settings=None):
         self.spotify=spotify
         settings=config() if settings is None else settings
-        allowed={"clock","spotify","host","status","codex"}
+        allowed={"clock","spotify","host","status","codex","claude","agents","weather"}
         self.pages=[p for p in settings.get("screens", DEFAULT_SCREENS) if p in allowed and (p!="spotify" or spotify)]
         if not self.pages: self.pages=["clock"]
         self.interval=max(2,int(settings.get("rotation_seconds",15)))
         self.rotate=settings.get("auto_rotate",True)
+        self.spotify_refresh = max(3, int(settings.get("spotify", {}).get("refresh_seconds", SPOTIFY_REFRESH_SECONDS)))
         self.index=0;self.changed=time.monotonic();self.state=None;self.fetched=0;self.retry=0;self.error=False
         self.lock = Lock()
         self.spotify_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tinybox-spotify") if spotify else None
@@ -93,6 +95,7 @@ class Dashboard:
         if "codex" in self.pages:
             refresh_seconds = settings.get("codex", {}).get("refresh_seconds", DEFAULT_REFRESH_SECONDS)
             self.codex = CodexUsage(refresh_seconds)
+        self.weather = Weather(settings.get("weather", {})) if "weather" in self.pages else None
     @property
     def page(self): return self.pages[self.index]
     def move(self,direction):
@@ -126,8 +129,14 @@ class Dashboard:
             page = self.page
             if page == "codex":
                 return frame("CODEX", *self.codex.lines())
+            if page == "weather":
+                return frame("WEATHER", *self.weather.lines())
+            if page == "agents":
+                return frame("AGENTS", *local_agents())
+            if page == "claude":
+                return frame("CLAUDE", *claude_status())
             if page == "spotify":
-                if (now >= self.retry and (self.state is None or now - self.fetched >= SPOTIFY_REFRESH_SECONDS)
+                if (now >= self.retry and (self.state is None or now - self.fetched >= self.spotify_refresh)
                         and (self.refresh_future is None or self.refresh_future.done())
                         and (self.command_future is None or self.command_future.done())):
                     self.refresh_future = self.spotify_worker.submit(self.fetch)
@@ -153,6 +162,14 @@ class Dashboard:
             if 0<=age<=120:return frame(data.get("header","STATUS"),data.get("title"),data.get("subtitle"),data.get("detail"))
         except (OSError,ValueError,KeyError,TypeError):pass
         return frame("STATUS","TinyBox online","No status feed","Host running")
+
+    def next_refresh_delay(self, settings):
+        with self.lock:
+            delay = screen_refresh_seconds(settings, self.page)
+            if self.rotate:
+                delay = min(delay, max(0, self.interval - (time.monotonic() - self.changed)))
+            return delay
+
     def command(self,cmd):
         if cmd not in COMMANDS:raise ValueError("Unsupported command")
         with self.lock:

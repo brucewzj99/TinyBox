@@ -4,15 +4,33 @@
     "host",
     "spotify",
     "codex",
+    "claude",
+    "agents",
+    "weather",
     "status"
   ],
   "auto_rotate": true,
   "rotation_seconds": 15,
-  "display_refresh_seconds": 1,
+  "screen_refresh_seconds": {
+    "clock": 1,
+    "host": 3,
+    "spotify": 3,
+    "codex": 10,
+    "claude": 5,
+    "agents": 5,
+    "weather": 10,
+    "status": 5
+  },
   "codex": {
     "refresh_seconds": 60
   },
+  "weather": {
+    "latitude": 1.3521,
+    "longitude": 103.8198,
+    "refresh_seconds": 900
+  },
   "spotify": {
-    "client_id_env": "SPOTIFY_CLIENT_ID"
+    "client_id_env": "SPOTIFY_CLIENT_ID",
+    "refresh_seconds": 3
   }
 }

@@ -47,7 +47,7 @@ If the COM port is missing, try a data cable and the TinyZero recovery procedure
 
 1. Enable Bluetooth on the PC. If your phone is running the TinyBox bridge, tap **Stop bridge** in the phone app to release the display.
 2. Double-click **start-windows.bat**. The launcher installs dependencies and creates `backend/config.json` and `.env` if needed. The bridge scans for TinyBox and reconnects automatically. Leave the terminal running and the PC awake for live updates.
-3. A fresh setup lists all five screens. Edit the [screen list](#choose-your-screens) and restart the bridge to change what rotates.
+3. A fresh setup lists all available screens. Edit the [screen list](#choose-your-screens) and restart the bridge to change what rotates.
 
 To create the configuration files before connecting the display, run:
 
@@ -81,19 +81,34 @@ With a virtual environment already active and the dependencies installed, run `p
 
 ## Choose your screens
 
-Open `backend/config.json` in a text editor. A fresh config lists all five screen keys in slideshow order. Remove keys to hide pages and reorder the array to change the sequence. If you already have a config, add any missing keys you want to show. The starter config looks like this:
+Open `backend/config.json` in a text editor. A fresh config lists all screen keys in slideshow order. Remove keys to hide pages and reorder the array to change the sequence. If you already have a config, add any missing keys you want to show. The starter config looks like this:
 
 ```json
 {
-  "screens": ["clock", "host", "spotify", "codex", "status"],
+  "screens": ["clock", "host", "spotify", "codex", "claude", "agents", "weather", "status"],
   "auto_rotate": true,
   "rotation_seconds": 15,
-  "display_refresh_seconds": 1,
+  "screen_refresh_seconds": {
+    "clock": 1,
+    "host": 3,
+    "spotify": 3,
+    "codex": 10,
+    "claude": 5,
+    "agents": 5,
+    "weather": 10,
+    "status": 5
+  },
   "codex": {
     "refresh_seconds": 60
   },
+  "weather": {
+    "latitude": 1.3521,
+    "longitude": 103.8198,
+    "refresh_seconds": 900
+  },
   "spotify": {
-    "client_id_env": "SPOTIFY_CLIENT_ID"
+    "client_id_env": "SPOTIFY_CLIENT_ID",
+    "refresh_seconds": 3
   }
 }
 ```
@@ -104,6 +119,9 @@ Open `backend/config.json` in a text editor. A fresh config lists all five scree
 | `host` | CPU and RAM usage | Uses the PC running the bridge |
 | `spotify` | Track, artist, progress, and playback controls | [Spotify Client ID and authorization](#spotify-setup-optional) |
 | `codex` | Remaining ChatGPT quota and next reset | [Install and sign in to Codex CLI](docs/codex.md) |
+| `claude` | Claude process count and optional local usage status | See [Agent activity](#agent-activity-and-weather) |
+| `agents` | Local Codex and Claude process counts | Uses psutil on the PC |
+| `weather` | Current temperature, today's high/low and rain probability | Internet connection |
 | `status` | The latest local alert or status update | [Status feed examples](docs/status.md) |
 
 Set `auto_rotate` to `false` to change pages with the buttons only. Spotify is skipped until authorization is configured. Codex shows a setup message when its CLI is unavailable, and Status shows an idle message until a feed posts an update. If none of the configured screens are available, TinyBox shows the clock.
@@ -111,10 +129,19 @@ Set `auto_rotate` to `false` to change pages with the buttons only. Spotify is s
 | Setting | What it controls |
 | --- | --- |
 | `rotation_seconds` | Time on each page. Defaults to 15 seconds, with a two-second minimum. |
-| `display_refresh_seconds` | How often the PC sends a frame. Defaults to one second, with a one-second minimum. |
-| `codex.refresh_seconds` | How often to check quota while the Codex page is visible. Defaults to 60 seconds, with a 30-second minimum for automatic checks. |
+| `screen_refresh_seconds` | How often each visible screen is sent to the TinyScreen. Defaults are clock 1s, host 3s, Spotify 3s, Codex 10s, and status 5s. Values are limited to 1–25 seconds. |
+| `spotify.refresh_seconds` | How often to request playback from Spotify while its page is visible. Defaults to 3 seconds, with a 3-second minimum. |
+| `codex.refresh_seconds` | How often to check Codex quota while its page is visible. Defaults to 60 seconds, with a 30-second minimum for automatic checks. |
 
-The Spotify page updates playback details every three seconds while visible and advances the progress bar between checks. Restart TinyBox after editing the configuration.
+Recommended starting ranges are clock 1 second, host 2–5 seconds, Spotify 3–10 seconds, Codex display 5–15 seconds, and status 2–10 seconds. Spotify API requests and Codex quota checks use their separate settings. Page rotation and button presses can trigger an earlier screen update. Existing `display_refresh_seconds` configurations continue to apply to every screen until you add `screen_refresh_seconds`. Restart TinyBox after editing the configuration.
+
+The first two detail lines use larger type. A third line in smaller type carries details such as artist or reset time. Long text is shortened to fit the 96-pixel-wide screen.
+
+## Agent activity and weather
+
+The Agents page counts processes named `codex` and `claude` running on the bridge PC. It is an approximate local process count. Processes may represent idle or background services, and cloud sessions, other machines, WSL, and differently named launchers may not be counted. The Claude page shows the local Claude process count. An optional local producer can write `backend/claude-status.json` with `title`, `detail`, and a current `updated_at` timestamp to show usage or status supplied by that producer. Without a producer, the page says **Usage unknown**.
+
+Weather defaults to Singapore. Change `weather.latitude` and `weather.longitude` to another location. The bridge fetches current conditions and today's forecast from [Open-Meteo](https://open-meteo.com/), which receives those coordinates. Forecast data defaults to a 15-minute refresh, with a 5-minute minimum. `screen_refresh_seconds.weather` only controls how often the saved reading is sent to the display. Weather data by Open-Meteo, [CC BY 4.0](https://open-meteo.com/en/terms).
 
 Top-left and top-right change tracks on Spotify and change pages elsewhere. Bottom-left toggles playback on Spotify and refreshes elsewhere. Bottom-right goes to the next page. The percentage at the top right is the TinyZero's estimated battery level.
 
@@ -124,7 +151,7 @@ Create a personal Web API application at https://developer.spotify.com/dashboard
 
 Keep `"spotify"` in the screen list and set the Client ID in the `.env` file in the project root:
 
-    SPOTIPY_CLIENT_ID=your-client-id
+    SPOTIFY_CLIENT_ID=your-client-id
 
 Then authorize once on the desktop:
 
@@ -140,7 +167,7 @@ Use the native Android BLE app and Python backend if you want the phone to host 
 
 ## Extend it
 
-The Status page can show a short Telegram bot alert, a completed Hermes task, backup progress, or a failed build. A local script supplies the latest update through `backend/status.json`. [Try the Telegram-style example](docs/status.md)
+The Status page is a place for one short message from another program. For example, a script can show “HERMES / Task done / Report ready”. A local script must write each update to `backend/status.json`. Without one, the page shows an idle message. Telegram alerts need a separate producer or relay. Remove `status` from the screen list if you do not use it. [Try the Telegram-style example](docs/status.md)
 
 ## Troubleshooting and security
 
