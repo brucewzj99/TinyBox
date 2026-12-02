@@ -19,7 +19,8 @@
     "claude": 5,
     "agents": 5,
     "weather": 10,
-    "status": 5
+    "status": 5,
+    "gif": 3
   },
   "codex": {
     "refresh_seconds": 60

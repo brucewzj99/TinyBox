@@ -98,7 +98,8 @@ Open `backend/config.json` in a text editor. A fresh config lists all screen key
     "claude": 5,
     "agents": 5,
     "weather": 10,
-    "status": 5
+    "status": 5,
+    "gif": 3
   },
   "codex": {
     "refresh_seconds": 60
@@ -125,6 +126,7 @@ Open `backend/config.json` in a text editor. A fresh config lists all screen key
 | `agents` | Local Codex and Claude process counts | Uses psutil on the PC |
 | `weather` | Current temperature, today's high/low and rain probability | Internet connection |
 | `status` | The latest local alert or status update | [Status feed examples](docs/status.md) |
+| `gif` | Full-screen looping animation (opt-in) | [GIF setup](docs/gif.md) |
 
 Set `auto_rotate` to `false` to change pages with the buttons only. Spotify is skipped until authorization is configured. Codex shows a setup message when its CLI is unavailable, and Status shows an idle message until a feed posts an update. If none of the configured screens are available, TinyBox shows the clock.
 
@@ -138,6 +140,10 @@ Set `auto_rotate` to `false` to change pages with the buttons only. Spotify is s
 Recommended starting ranges are clock 1 second, host 2–5 seconds, Spotify 3–10 seconds, Codex display 5–15 seconds, and status 2–10 seconds. Spotify API requests and Codex quota checks use their separate settings. Page rotation and button presses can trigger an earlier screen update. Existing `display_refresh_seconds` configurations continue to apply to every screen until you add `screen_refresh_seconds`. Restart TinyBox after editing the configuration.
 
 The first two detail lines use larger type. A third line in smaller type carries details such as artist or reset time. Long text is shortened to fit the 96-pixel-wide screen.
+
+## GIF animation (optional)
+
+Add `gif` to the `screens` list and restart the bridge. The firmware plays an included pixel animation or a custom GIF converted and flashed onto the TinyZero. Playback is local to the OLED: the host only selects the page, so no image data is streamed over Bluetooth. See [GIF setup](docs/gif.md) for conversion, flash instructions and limits.
 
 ## Agent activity and weather
 

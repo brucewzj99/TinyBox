@@ -9,7 +9,7 @@ import time
 import unicodedata
 from codex_usage import CodexUsage, DEFAULT_REFRESH_SECONDS
 from extra_screens import Weather, claude_status, local_agents, read_recent_status
-from settings import ROOT, DEFAULT_SCREENS, config, screen_refresh_seconds, spotify_client_id
+from settings import ROOT, DEFAULT_SCREENS, OPTIONAL_SCREENS, config, screen_refresh_seconds, spotify_client_id
 
 CACHE = ROOT / ".spotify-token-cache"
 SCOPES = "user-read-playback-state user-read-currently-playing user-modify-playback-state"
@@ -80,7 +80,7 @@ class Dashboard:
     def __init__(self, spotify=None, settings=None):
         self.spotify=spotify
         settings=config() if settings is None else settings
-        allowed=set(DEFAULT_SCREENS)
+        allowed=set(DEFAULT_SCREENS + OPTIONAL_SCREENS)
         self.pages=[p for p in settings.get("screens", DEFAULT_SCREENS) if p in allowed and (p!="spotify" or spotify)]
         if not self.pages: self.pages=["clock"]
         self.interval=max(2,int(settings.get("rotation_seconds",15)))
@@ -126,6 +126,8 @@ class Dashboard:
             if self.rotate and now - self.changed >= self.interval:
                 self.move(1)
             page = self.page
+            if page == "gif":
+                return frame("GIF", "Animation", "On TinyScreen")
             if page == "codex":
                 return frame("CODEX", *self.codex.lines())
             if page == "weather":

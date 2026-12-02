@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install -r requirements.txt -r firmware/requirements-gif.txt
       - run: python -m compileall -q backend desktop firmware tests
       - run: python -m unittest discover -s tests -v
   firmware:
@@ -36,6 +36,8 @@ jobs:
       - run: |
           g++ -std=c++11 -Wall -Wextra -Werror tests/test_firmware_frame.cpp -o "$RUNNER_TEMP/test-tinybox-frame"
           "$RUNNER_TEMP/test-tinybox-frame"
+          g++ -std=c++11 -Wall -Wextra -Werror tests/test_gif_clock.cpp -o "$RUNNER_TEMP/test-tinybox-gif"
+          "$RUNNER_TEMP/test-tinybox-gif"
       - uses: arduino/setup-arduino-cli@v2
         with:
           version: '1.6.0'
@@ -84,6 +86,14 @@ jobs:
           unzip -q "$stble_zip" -d "$ARDUINO_DIRECTORIES_USER/libraries"
           python firmware/prepare.py
           arduino-cli compile --fqbn TinyCircuits:samd:tinyzero --output-dir "$RUNNER_TEMP/tinybox-firmware" firmware/TinyBox
+      - name: Compile custom GIF firmware
+        env:
+          ARDUINO_DIRECTORIES_USER: ${{ runner.temp }}/arduino
+        run: |
+          python -m pip install -r firmware/requirements-gif.txt
+          python -c 'from PIL import Image; a = Image.new("RGB", (12, 8), "red"); b = Image.new("RGB", (12, 8), "blue"); a.save("ci-demo.gif", save_all=True, append_images=[b], duration=100, loop=0)'
+          python firmware/convert_gif.py ci-demo.gif
+          arduino-cli compile --fqbn TinyCircuits:samd:tinyzero --output-dir "$RUNNER_TEMP/tinybox-gif-firmware" firmware/TinyBox
       - uses: actions/upload-artifact@v4
         with:
           name: TinyBox-TinyZero

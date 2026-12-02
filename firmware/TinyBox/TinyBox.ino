@@ -6,6 +6,7 @@
 #include <TinyScreen.h>
 #include <string.h>
 #include "Frame.h"
+#include "GifAnimation.h"
 #define BLE_DEBUG false
 #define SerialMonitorInterface SerialUSB
 #define PIPE_UART_OVER_BTLE_UART_TX_TX 0
@@ -15,6 +16,7 @@ extern int connected;
 TinyScreen display(TinyScreenDefault);
 Frame frame;
 FrameReceiver receiver;
+GifClock gifClock;
 char deviceId[9];
 int battery=-1;
 bool dirty=true, lastConnected=false, displayedMusic=false;
@@ -165,6 +167,22 @@ void drawUI(){
   }
   dirty=false;
 }
+void drawGifFrame(size_t index) {
+#ifdef TINYBOX_CUSTOM_GIF
+  display.setX(0, 95);
+  display.setY(0, 63);
+  display.startData();
+  // The TinyScreen library accepts a mutable pointer but only transmits bytes.
+  display.writeBuffer(const_cast<uint8_t *>(gifFrames[index]), 96 * 64);
+  display.endTransfer();
+#else
+  // Built-in bouncing pixel demo, no full-screen frame buffer or external art.
+  const int x = 4 + 12 * (index <= 4 ? index : 8 - index);
+  display.clearScreen();
+  display.drawRect(x, 25, 12, 12, TSRectangleFilled, TS_8b_Green);
+#endif
+}
+
 void sendCommand(const char *cmd){
   if(!ble_connection_state)return;
   uint8_t b[20];size_t n=strlen(cmd);memcpy(b,cmd,n+1);
@@ -225,7 +243,20 @@ void loop(){
     else if(pressed&TSButtonLowerRight)sendCommand("PAGE_NEXT");
   }
   if(now-lastBattery>=15000){lastBattery=now;sampleBattery();}
-  if(dirty&&now-lastDraw>=150){
+  const bool gifActive = linkUp && strcmp(frame.header, "GIF") == 0 &&
+                         strcmp(frame.title, "Animation") == 0;
+  if (gifClock.update(gifActive, now, gifDurations, gifFrameCount)) {
+    drawGifFrame(gifClock.index());
+  }
+  if (gifActive) {
+    displayedMusic = false;
+    dirty = false;
+    // Repeated host frames keep the page alive without restarting animation.
+    if (acknowledgeFrame) {
+      acknowledgeFrame = false;
+      sendCommand("FRAME_OK");
+    }
+  } else if(dirty&&now-lastDraw>=150){
     lastDraw=now;
     drawUI();
     if (acknowledgeFrame) {
