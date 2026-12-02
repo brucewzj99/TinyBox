@@ -9,7 +9,6 @@ CONFIG = ROOT / "config.json"
 ENV_FILE = ROOT.parent / ".env"
 DEFAULT_SCREENS = ("clock", "host", "spotify", "codex", "claude", "agents", "weather", "status")
 DEFAULT_SPOTIFY_ENV = "SPOTIFY_CLIENT_ID"
-LEGACY_SPOTIFY_ENV = "SPOTIPY_CLIENT_ID"
 DEFAULT_SCREEN_REFRESH = {"clock": 1, "host": 3, "spotify": 3, "codex": 10, "claude": 5, "agents": 5, "weather": 10, "status": 5}
 
 
@@ -49,30 +48,16 @@ def screen_refresh_seconds(settings, page):
     return min(25, max(1, seconds)) if math.isfinite(seconds) else 1
 
 
-def env_value(name, default=""):
+def env_value(name):
     if name in os.environ:
         return os.environ[name].strip()
     if ENV_FILE.is_file():
         from dotenv import dotenv_values
         values = dotenv_values(ENV_FILE, interpolate=False, encoding="utf-8-sig")
-        if name in values:
-            return (values[name] or "").strip()
-    return default
+        return (values.get(name) or "").strip()
+    return ""
 
 
 def spotify_client_id(settings):
     name = settings.get("spotify", {}).get("client_id_env", DEFAULT_SPOTIFY_ENV)
-    if not name:
-        return ""
-    if name not in (DEFAULT_SPOTIFY_ENV, LEGACY_SPOTIFY_ENV):
-        return env_value(name)
-    # Prefer the canonical spelling within each source; process variables
-    # override .env, including an explicitly blank value.
-    for alias in (DEFAULT_SPOTIFY_ENV, LEGACY_SPOTIFY_ENV):
-        if alias in os.environ:
-            return os.environ[alias].strip()
-    for alias in (DEFAULT_SPOTIFY_ENV, LEGACY_SPOTIFY_ENV):
-        value = env_value(alias, default=None)
-        if value is not None:
-            return value
-    return ""
+    return env_value(name) if name else ""

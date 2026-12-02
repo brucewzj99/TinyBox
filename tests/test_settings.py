@@ -55,19 +55,14 @@ class TestLocalSettings(unittest.TestCase):
                 with patch.dict("settings.os.environ", {"SPOTIFY_CLIENT_ID": ""}):
                     self.assertEqual(env_value("SPOTIFY_CLIENT_ID"), "")
 
-    def test_spotify_canonical_and_legacy_aliases(self):
+    def test_spotify_default_and_custom_variable(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / ".env"
-            path.write_text("SPOTIPY_CLIENT_ID=legacy-file\n", encoding="utf-8")
+            path.write_text("SPOTIFY_CLIENT_ID=default-id\nCUSTOM_ID=custom-id\n", encoding="utf-8")
             with patch("settings.ENV_FILE", path), patch.dict("settings.os.environ", {}, clear=True):
-                self.assertEqual(spotify_client_id({}), "legacy-file")
-                path.write_text("SPOTIFY_CLIENT_ID=new-file\nSPOTIPY_CLIENT_ID=legacy-file\n", encoding="utf-8")
-                self.assertEqual(spotify_client_id({}), "new-file")
-                with patch.dict("settings.os.environ", {"SPOTIPY_CLIENT_ID": "legacy-process"}):
-                    self.assertEqual(spotify_client_id({}), "legacy-process")
-                    with patch.dict("settings.os.environ", {"SPOTIFY_CLIENT_ID": "new-process"}):
-                        self.assertEqual(spotify_client_id({}), "new-process")
-                        self.assertEqual(spotify_client_id({"spotify": {"client_id_env": "SPOTIPY_CLIENT_ID"}}), "new-process")
-                    with patch.dict("settings.os.environ", {"SPOTIFY_CLIENT_ID": ""}):
-                        self.assertEqual(spotify_client_id({}), "")
-                self.assertEqual(spotify_client_id({"spotify": {"client_id_env": "CUSTOM_ID"}}), "")
+                self.assertEqual(spotify_client_id({}), "default-id")
+                self.assertEqual(spotify_client_id({"spotify": {"client_id_env": "CUSTOM_ID"}}), "custom-id")
+                self.assertEqual(spotify_client_id({"spotify": {"client_id_env": ""}}), "")
+                self.assertEqual(spotify_client_id({"spotify": {"client_id_env": "MISSING_ID"}}), "")
+                with patch.dict("settings.os.environ", {"SPOTIFY_CLIENT_ID": ""}):
+                    self.assertEqual(spotify_client_id({}), "")
