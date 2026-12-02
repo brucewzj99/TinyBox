@@ -2,7 +2,7 @@
 
 A Bluetooth desk dashboard built for **TinyCircuits TinyZero + TinyScreen**. Run the TinyBox bridge on the PC you want to monitor. The display can show that PC's CPU and RAM, local time, Codex quota, Spotify playback, and custom status.
 
-Inspired by [PhoneBox](https://github.com/ersinkoc/phonebox) and the author's earlier [GIF_for_TinyScreen](https://github.com/brucewzj99/GIF_for_TinyScreen). This is an independent implementation, not a PhoneBox fork or official TinyCircuits product.
+Inspired by [PhoneBox](https://github.com/ersinkoc/phonebox).
 
 [![TinyBox checks](https://github.com/brucewzj99/TinyBox/actions/workflows/ci.yml/badge.svg)](https://github.com/brucewzj99/TinyBox/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
