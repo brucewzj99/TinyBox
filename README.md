@@ -4,6 +4,8 @@ A Bluetooth desk dashboard built for **TinyCircuits TinyZero + TinyScreen**. Run
 
 Inspired by [PhoneBox](https://github.com/ersinkoc/phonebox) and the author's earlier [GIF_for_TinyScreen](https://github.com/brucewzj99/GIF_for_TinyScreen). This is an independent implementation, not a PhoneBox fork or official TinyCircuits product.
 
+[![TinyBox checks](https://github.com/brucewzj99/TinyBox/actions/workflows/ci.yml/badge.svg)](https://github.com/brucewzj99/TinyBox/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 > Development preview. The original Spotify-only prototype was hardware-tested by the owner. The multi-screen bridge and firmware still need end-to-end hardware validation.
 
 ![Sample TinyBox pages showing Clock, PC stats, Spotify, Codex quota, and custom status](docs/screens.svg)
@@ -181,7 +183,11 @@ The Status page is a place for one short message from another program. For examp
 
 ## Credits
 
-PhoneBox by ersinkoc is the inspiration for the modular dashboard concept. TinyCircuits supplies the hardware, STBLE and TinyScreen libraries and original UART example. No PhoneBox source code is copied. TinyBox source licensing is separate from the vendor libraries; their own terms apply.
+PhoneBox by ersinkoc inspired the dashboard concept. TinyCircuits supplies the hardware, STBLE and TinyScreen libraries and original UART example. The separately downloaded vendor libraries and UART example are governed by their respective terms. Weather data is provided by [Open-Meteo](https://open-meteo.com/).
+
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing, [PRIVACY.md](PRIVACY.md) for data flows, and [SECURITY.md](SECURITY.md) for reporting vulnerabilities. TinyBox source and documentation are available under the [MIT License](LICENSE).
 
 ## Development
 
