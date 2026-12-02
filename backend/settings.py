@@ -8,8 +8,9 @@ ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / "config.json"
 ENV_FILE = ROOT.parent / ".env"
 DEFAULT_SCREENS = ("clock", "host", "spotify", "codex", "claude", "agents", "weather", "status")
+OPTIONAL_SCREENS = ("gif",)
 DEFAULT_SPOTIFY_ENV = "SPOTIFY_CLIENT_ID"
-DEFAULT_SCREEN_REFRESH = {"clock": 1, "host": 3, "spotify": 3, "codex": 10, "claude": 5, "agents": 5, "weather": 10, "status": 5}
+DEFAULT_SCREEN_REFRESH = {"clock": 1, "host": 3, "spotify": 3, "codex": 10, "claude": 5, "agents": 5, "weather": 10, "status": 5, "gif": 3}
 
 
 def prepare_desktop_files():
@@ -32,6 +33,24 @@ def config():
     if not CONFIG.exists():
         return {}
     return json.loads(CONFIG.read_text(encoding="utf-8-sig"))
+
+
+def rotation_seconds(settings, page=None):
+    """Global dwell time, optionally overridden for an individual screen."""
+    def duration(value, fallback):
+        try:
+            seconds = float(value)
+            if not math.isfinite(seconds):
+                return fallback
+            return max(2, seconds)
+        except (ValueError, TypeError, OverflowError):
+            return fallback
+
+    default = duration(settings.get("rotation_seconds", 15), 15)
+    overrides = settings.get("screen_rotation_seconds", {})
+    if page is not None and isinstance(overrides, dict):
+        return duration(overrides.get(page, default), default)
+    return default
 
 
 def display_refresh_seconds(settings):

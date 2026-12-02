@@ -4,8 +4,10 @@ The firmware advertises as `TinyBox-XXXXXXXX` using a stable ID derived from the
 
 Every write is one ASCII message of at most 20 bytes: H:header, T:title, U:subtitle, A:detail, P:state+three-digit progress (e.g. P:1050). Send in that order, including empty U or A fields. P commits a frame only after all four fields arrive in order within 1.2 seconds. The OLED keeps the previous frame when packets are incomplete. A new H starts a new frame, and disconnect clears pending data. The host limits text to 13 characters for display (header 9). Keep secrets off the display.
 
+The opt-in `gif` screen sends the ordinary frame `H:GIF`, `T:Animation`, `U:On TinyScreen`, `A:`, `P:0000`. Firmware treats this as a local animation selector. Repeated complete frames keep the page alive without restarting it; a different page, disconnect or no-data timeout stops playback. No binary image packets or transport changes are needed. Older firmware displays the text instead.
+
 Button notifications are NEXT, PREV, TOGGLE, REFRESH, PAGE_NEXT and PAGE_PREV with an optional trailing NUL. Spotify controls apply on the Spotify page.
 
 `FRAME_OK` is an optional notification after the firmware draws a complete frame. Android uses it to distinguish a completed GATT write from a displayed frame. The Android app handles the notification locally.
 
-The Android local API uses `GET /packets` for frames and `POST /command` with a body such as `{"command":"PAGE_NEXT"}` for buttons. Both require `Authorization: Bearer <local key>` and the server binds to `127.0.0.1:8765`. A Spotify command deadline returns HTTP 504. A timed-out command may already have reached Spotify, so the bridges leave retry decisions to the user.
+The Android local API uses `GET /packets` for frames (plus an optional `next_poll_ms` hint, bounded to 1–25 seconds; older Android clients ignore it) and `POST /command` with a body such as `{"command":"PAGE_NEXT"}` for buttons. Both require `Authorization: Bearer <local key>` and the server binds to `127.0.0.1:8765`. A Spotify command deadline returns HTTP 504. A timed-out command may already have reached Spotify, so the bridges leave retry decisions to the user.

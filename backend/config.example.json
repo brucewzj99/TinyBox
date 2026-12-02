@@ -11,6 +11,17 @@
   ],
   "auto_rotate": true,
   "rotation_seconds": 15,
+  "screen_rotation_seconds": {
+    "clock": 9,
+    "host": 5,
+    "spotify": 30,
+    "codex": 5,
+    "claude": 5,
+    "agents": 5,
+    "weather": 5,
+    "status": 10,
+    "gif": 30
+  },
   "screen_refresh_seconds": {
     "clock": 1,
     "host": 3,
@@ -19,7 +30,8 @@
     "claude": 5,
     "agents": 5,
     "weather": 10,
-    "status": 5
+    "status": 5,
+    "gif": 3
   },
   "codex": {
     "refresh_seconds": 60

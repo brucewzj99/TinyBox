@@ -26,6 +26,8 @@ public class BridgeService extends Service {
     final Handler h=new Handler(Looper.getMainLooper());
     final DisplayScanner scanner = new DisplayScanner();
     final ScheduledExecutorService io=Executors.newSingleThreadScheduledExecutor();
+    // Accessed only by the single I/O executor.
+    ScheduledFuture<?> nextPoll;
     final ExecutorService commands = Executors.newSingleThreadExecutor();
     final Semaphore commandSlots=new Semaphore(8);
     final ArrayDeque<byte[]> queue=new ArrayDeque<>();
@@ -50,7 +52,7 @@ public class BridgeService extends Service {
         deviceName = p.getString("name", "");
         try{startForeground(42,notification());}catch(SecurityException e){Log.w(TAG,"Bluetooth permission required");stopSelf();return;}
         if(!BluetoothAdapter.checkBluetoothAddress(mac)||key.isEmpty()){stopSelf();return;}
-        connect();io.scheduleWithFixedDelay(this::poll,0,3,TimeUnit.SECONDS);
+        connect();io.execute(this::pollAndSchedule);
     }
     @Override public int onStartCommand(Intent i,int flags,int id){return START_STICKY;}
     Notification notification(){
@@ -143,6 +145,7 @@ public class BridgeService extends Service {
         @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int code){h.post(()->{
             if(g!=gatt)return;if(code!=BluetoothGatt.GATT_SUCCESS){fail("Notification subscription failed");return;}
             h.removeCallbacks(timeout);ready=true;status("Bluetooth connected; waiting for data");
+            if (!stopped) io.execute(BridgeService.this::pollAndSchedule);
         });}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int code){h.post(()->{
             if(g!=gatt||!writing||c!=write)return;
@@ -168,7 +171,7 @@ public class BridgeService extends Service {
                 if(stopped||!ready||epoch!=generation||SystemClock.elapsedRealtime()>=expires)return;
                 JSONObject b=new JSONObject();b.put("command",cmd);request("/command",b);
                 h.post(() -> {
-                    if (!stopped && ready && epoch == generation) io.execute(this::poll);
+                    if (!stopped && ready && epoch == generation) io.execute(this::pollAndSchedule);
                 });
             }catch(Exception e){
                 h.post(() -> {
@@ -202,11 +205,26 @@ public class BridgeService extends Service {
             }
         }finally{c.disconnect();}
     }
-    void poll(){
-        if(stopped||!ready)return;
+    void pollAndSchedule() {
+        if (nextPoll != null) nextPoll.cancel(false);
+        if (stopped) return;
+        long delay = poll();
+        if (!stopped) {
+            try {
+                nextPoll = io.schedule(this::pollAndSchedule, delay, TimeUnit.MILLISECONDS);
+            } catch (RejectedExecutionException ignored) {
+                // Service stopped while the request was finishing.
+            }
+        }
+    }
+
+    long poll(){
+        if(stopped||!ready)return 1000;
         final int epoch=generation;
         try{
-            JSONArray a=request("/packets",null).getJSONArray("packets");
+            JSONObject data = request("/packets",null);
+            long delay = Math.max(1000L, Math.min(25000L, data.optLong("next_poll_ms", 3000L)));
+            JSONArray a=data.getJSONArray("packets");
             if(a.length()!=5)throw new IOException("Invalid frame length");
             ArrayList<byte[]> list=new ArrayList<>();
             for(int i=0;i<a.length();i++){
@@ -221,6 +239,7 @@ public class BridgeService extends Service {
                 queue.addAll(list);
                 next();
             });
+            return delay;
         }catch(Exception e){
             h.post(() -> {
                 if (!ready || epoch != generation) return;
@@ -231,6 +250,7 @@ public class BridgeService extends Service {
                 else status("BLE connected; backend data error");
             });
             Log.w(TAG,"Backend fetch failed: "+e.getClass().getSimpleName());
+            return 3000;
         }
     }
     void next(){

@@ -11,6 +11,7 @@ backend/config.json
 backend/status.json
 backend/claude-status.json
 firmware/TinyBox/UART.ino
+firmware/TinyBox/GifFrames.h
 android/.gradle/
 android/**/build/
 android/local.properties

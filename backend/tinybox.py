@@ -27,7 +27,8 @@ def create_server(dashboard, port=8765):
             if not self.allowed():return
             if self.path!="/packets":return self.reply(404,{"error":"not found"})
             packets=dashboard.packets()
-            self.reply(200,{"packets":packets})
+            delay = dashboard.next_refresh_delay()
+            self.reply(200, {"packets": packets, "next_poll_ms": int(max(1, min(25, delay)) * 1000)})
         def do_POST(self):
             if not self.allowed():return
             if self.path!="/command":return self.reply(404,{"error":"not found"})

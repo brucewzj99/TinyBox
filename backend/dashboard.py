@@ -9,7 +9,7 @@ import time
 import unicodedata
 from codex_usage import CodexUsage, DEFAULT_REFRESH_SECONDS
 from extra_screens import Weather, claude_status, local_agents, read_recent_status
-from settings import ROOT, DEFAULT_SCREENS, config, screen_refresh_seconds, spotify_client_id
+from settings import ROOT, DEFAULT_SCREENS, OPTIONAL_SCREENS, config, rotation_seconds, screen_refresh_seconds, spotify_client_id
 
 CACHE = ROOT / ".spotify-token-cache"
 SCOPES = "user-read-playback-state user-read-currently-playing user-modify-playback-state"
@@ -80,10 +80,10 @@ class Dashboard:
     def __init__(self, spotify=None, settings=None):
         self.spotify=spotify
         settings=config() if settings is None else settings
-        allowed=set(DEFAULT_SCREENS)
+        allowed=set(DEFAULT_SCREENS + OPTIONAL_SCREENS)
         self.pages=[p for p in settings.get("screens", DEFAULT_SCREENS) if p in allowed and (p!="spotify" or spotify)]
         if not self.pages: self.pages=["clock"]
-        self.interval=max(2,int(settings.get("rotation_seconds",15)))
+        self.settings = settings
         self.rotate=settings.get("auto_rotate",True)
         self.spotify_refresh = max(3, int(settings.get("spotify", {}).get("refresh_seconds", SPOTIFY_REFRESH_SECONDS)))
         self.index=0;self.changed=time.monotonic();self.state=None;self.fetched=0;self.retry=0;self.error=False
@@ -97,6 +97,8 @@ class Dashboard:
         self.weather = Weather(settings.get("weather", {})) if "weather" in self.pages else None
     @property
     def page(self): return self.pages[self.index]
+    @property
+    def interval(self): return rotation_seconds(self.settings, self.page)
     def move(self,direction):
         self.index=(self.index+direction)%len(self.pages);self.changed=time.monotonic()
     def spotify_error(self, error, minimum_delay):
@@ -126,6 +128,8 @@ class Dashboard:
             if self.rotate and now - self.changed >= self.interval:
                 self.move(1)
             page = self.page
+            if page == "gif":
+                return frame("GIF", "Animation", "On TinyScreen")
             if page == "codex":
                 return frame("CODEX", *self.codex.lines())
             if page == "weather":
@@ -160,7 +164,8 @@ class Dashboard:
             return frame(data.get("header", "STATUS"), data.get("title"), data.get("subtitle"), data.get("detail"))
         return frame("STATUS","TinyBox online","No status feed","Host running")
 
-    def next_refresh_delay(self, settings):
+    def next_refresh_delay(self, settings=None):
+        settings = self.settings if settings is None else settings
         with self.lock:
             delay = screen_refresh_seconds(settings, self.page)
             if self.rotate:

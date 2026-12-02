@@ -31,6 +31,10 @@ If the phone's LCD is faulty, use https://github.com/Genymobile/scrcpy after USB
 
 On Android 8–11 the service can try the last known address when the OS restricts background scanning. If an older phone cannot reconnect after an address change, scan again with the app open.
 
+## Optional GIF screen
+
+Add `gif` to the Python backend's `screens` list in `backend/config.json`, then restart the backend. The Android app relays the existing five-packet display frame; no media permission is required. Use the updated APK to follow per-screen rotation and refresh timing; older APKs still select the GIF using their fixed three-second polling interval. Install the updated firmware and follow the [GIF setup guide](gif.md) for a custom animation.
+
 ## Hardware smoke test
 
 With Spotify off, confirm the OLED shows the clock and that the buttons change pages. Lock the phone and check that frames keep arriving. Power-cycle the TinyZero and verify the bridge reconnects to the same display. Stop and restart the Python backend and check that the OLED recovers without relaunching the APK. After a phone reboot, start the backend and the APK service again before testing BLE.
