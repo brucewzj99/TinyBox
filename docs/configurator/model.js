@@ -77,6 +77,15 @@
       ],
       "show_battery": true
     }
+  },
+  "show_battery": true,
+  "buttons": {
+    "upper_left": "previous",
+    "upper_right": "next",
+    "lower_left": "lock",
+    "lower_right": "shortcut",
+    "shortcut_screen": "clock",
+    "shortcut_seconds": 10
   }
 };
   const MODES = {full: 1, horizontal: 2, vertical: 2};
@@ -111,6 +120,18 @@
     result.auto_rotate = result.auto_rotate !== false;
     return result;
   }
+  const BUTTON_ACTIONS = ["previous","next","lock","shortcut","refresh","previous_track","next_track","play_pause","legacy"];
+  const BUTTON_KEYS = ["upper_left","upper_right","lower_left","lower_right"];
+  function buttonSettings(config) {
+    const raw = object(config.buttons) ? config.buttons : {};
+    const result = Object.fromEntries(BUTTON_KEYS.map(key => [key, BUTTON_ACTIONS.includes(raw[key]) ? raw[key] : "legacy"]));
+    result.shortcut_screen = typeof raw.shortcut_screen === "string" ? raw.shortcut_screen : "clock";
+    result.shortcut_seconds = numeric(raw.shortcut_seconds,10,2,300);
+    return result;
+  }
+  function batteryVisible(config, spec) {
+    return !!spec && config.show_battery !== false && spec.show_battery !== false && !spec.widgets.includes("gif");
+  }
   function duration(config, name) {
     return numeric(own(config.screen_rotation_seconds,name) ? config.screen_rotation_seconds[name] : undefined,
       numeric(config.rotation_seconds,15,2,86400),2,86400);
@@ -140,6 +161,7 @@
     if (!own(config.layouts,from)) throw new Error("Only custom layouts can be renamed.");
     config.layouts[to] = config.layouts[from]; delete config.layouts[from];
     config.screens = config.screens.map(n => n === from ? to : n);
+    if (object(config.buttons) && config.buttons.shortcut_screen === from) config.buttons.shortcut_screen = to;
     for (const key of ["screen_rotation_seconds","screen_refresh_seconds"]) {
       if (own(config[key],from)) {config[key][to] = config[key][from];delete config[key][from];}
     }
@@ -169,7 +191,7 @@
     if (!config.screens.some(name => layout(config,name))) throw new Error("Add at least one valid screen before saving.");
     return JSON.stringify(config,null,2) + "\n";
   }
-  const api = {PRESETS,DEFAULTS,clone,normalize,layout,validLayout,duration,refresh,addCustom,rename,setLayout,setMode,reorder,exportJSON};
+  const api = {PRESETS,DEFAULTS,clone,normalize,layout,validLayout,duration,refresh,addCustom,rename,setLayout,setMode,reorder,exportJSON,BUTTON_KEYS,BUTTON_ACTIONS,buttonSettings,batteryVisible};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.TinyBoxConfig = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

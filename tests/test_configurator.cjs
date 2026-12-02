@@ -43,3 +43,18 @@ test("uniform duration, validation and unknown layouts", () => {
   assert.throws(()=>M.normalize({screens:"clock"}));
   assert.throws(()=>M.exportJSON(M.normalize({screens:[]})));
 });
+
+test("battery and button settings roundtrip and shortcut rename", () => {
+  const config=M.normalize({screens:["clock"],show_battery:false,buttons:{lower_right:"shortcut",shortcut_screen:"clock",shortcut_seconds:10,extra:true}});
+  assert.equal(M.batteryVisible(config,M.layout(config,"clock")),false);
+  config.show_battery=true;
+  assert.equal(M.batteryVisible(config,M.layout(config,"clock")),true);
+  assert.equal(M.batteryVisible(config,M.layout(config,"gif")),false);
+  assert.equal(M.buttonSettings(config).upper_left,"legacy");
+  M.addCustom(config,"focus");
+  config.buttons.shortcut_screen="focus";
+  M.rename(config,"focus","work");
+  const saved=JSON.parse(M.exportJSON(config));
+  assert.equal(saved.buttons.shortcut_screen,"work");
+  assert.equal(saved.buttons.extra,true);
+});
