@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from dashboard import ROOT, Dashboard, COMMANDS, SpotifyCommandTimeout, spotify_for_startup
 from settings import config
 
-def serve(dashboard):
+def create_server(dashboard, port=8765):
     path=ROOT/".bridge-key"
     if not path.exists():
         fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
@@ -49,9 +49,14 @@ def serve(dashboard):
         def setup(self):
             super().setup();self.connection.settimeout(15)
         def log_message(self,*args):pass
-    print("TinyBox backend: http://127.0.0.1:8765",flush=True)
-    print("Bridge key saved in",path,flush=True)
-    ThreadingHTTPServer(("127.0.0.1",8765),Handler).serve_forever()
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def serve(dashboard):
+    with create_server(dashboard) as server:
+        print("TinyBox backend: http://127.0.0.1:8765", flush=True)
+        print("Bridge key saved in", ROOT / ".bridge-key", flush=True)
+        server.serve_forever()
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "backend"))
-from settings import config, display_refresh_seconds, env_value, prepare_desktop_files, screen_refresh_seconds
+from settings import config, display_refresh_seconds, env_value, prepare_desktop_files, screen_refresh_seconds, spotify_client_id
 
 
 class TestLocalSettings(unittest.TestCase):
@@ -39,18 +39,30 @@ class TestLocalSettings(unittest.TestCase):
                 self.assertIn("SPOTIFY_CLIENT_ID=\n", env_file.read_text())
                 custom = {"screens": ["host", "clock"], "auto_rotate": False}
                 config_file.write_text(json.dumps(custom), encoding="utf-8-sig")
-                env_file.write_text("SPOTIPY_CLIENT_ID=my-local-id\n", encoding="utf-8")
+                env_file.write_text("SPOTIFY_CLIENT_ID=my-local-id\n", encoding="utf-8")
                 prepare_desktop_files()
                 self.assertEqual(config(), custom)
-                self.assertEqual(env_file.read_text(), "SPOTIPY_CLIENT_ID=my-local-id\n")
+                self.assertEqual(env_file.read_text(), "SPOTIFY_CLIENT_ID=my-local-id\n")
 
     def test_process_environment_overrides_dotenv_including_blank(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / ".env"
-            path.write_text("SPOTIPY_CLIENT_ID=file-value\n", encoding="utf-8")
+            path.write_text("SPOTIFY_CLIENT_ID=file-value\n", encoding="utf-8")
             with patch("settings.ENV_FILE", path), patch.dict("settings.os.environ", {}, clear=True):
-                self.assertEqual(env_value("SPOTIPY_CLIENT_ID"), "file-value")
-                with patch.dict("settings.os.environ", {"SPOTIPY_CLIENT_ID": " shell-value "}):
-                    self.assertEqual(env_value("SPOTIPY_CLIENT_ID"), "shell-value")
-                with patch.dict("settings.os.environ", {"SPOTIPY_CLIENT_ID": ""}):
-                    self.assertEqual(env_value("SPOTIPY_CLIENT_ID"), "")
+                self.assertEqual(env_value("SPOTIFY_CLIENT_ID"), "file-value")
+                with patch.dict("settings.os.environ", {"SPOTIFY_CLIENT_ID": " shell-value "}):
+                    self.assertEqual(env_value("SPOTIFY_CLIENT_ID"), "shell-value")
+                with patch.dict("settings.os.environ", {"SPOTIFY_CLIENT_ID": ""}):
+                    self.assertEqual(env_value("SPOTIFY_CLIENT_ID"), "")
+
+    def test_spotify_default_and_custom_variable(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / ".env"
+            path.write_text("SPOTIFY_CLIENT_ID=default-id\nCUSTOM_ID=custom-id\n", encoding="utf-8")
+            with patch("settings.ENV_FILE", path), patch.dict("settings.os.environ", {}, clear=True):
+                self.assertEqual(spotify_client_id({}), "default-id")
+                self.assertEqual(spotify_client_id({"spotify": {"client_id_env": "CUSTOM_ID"}}), "custom-id")
+                self.assertEqual(spotify_client_id({"spotify": {"client_id_env": ""}}), "")
+                self.assertEqual(spotify_client_id({"spotify": {"client_id_env": "MISSING_ID"}}), "")
+                with patch.dict("settings.os.environ", {"SPOTIFY_CLIENT_ID": ""}):
+                    self.assertEqual(spotify_client_id({}), "")

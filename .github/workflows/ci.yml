@@ -1,10 +1,14 @@
 name: TinyBox checks
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   python:
     strategy:
@@ -16,13 +20,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -r backend/requirements.txt
+      - run: python -m pip install -r requirements.txt
       - run: python -m compileall -q backend desktop firmware tests
       - run: python -m unittest discover -s tests -v
   firmware:
     runs-on: ubuntu-latest
     env:
-      TINY_BOARD_INDEX: https://files.tinycircuits.com/ArduinoBoards/package_tinycircuits_index.json
+      TINY_BOARD_REVISION: 105145bd3033ce5aac02b79cc569fb1c0d489365
       STBLE_REVISION: 2dcc1d42c2e63ca9d489355665cf2769600d94d8
     steps:
       - uses: actions/checkout@v4
@@ -39,8 +43,35 @@ jobs:
         env:
           ARDUINO_DIRECTORIES_USER: ${{ runner.temp }}/arduino
         run: |
-          arduino-cli core update-index --additional-urls "$TINY_BOARD_INDEX"
-          arduino-cli core install TinyCircuits:samd@1.1.0 --additional-urls "$TINY_BOARD_INDEX"
+          # The vendor's legacy download host can return HTML instead of JSON.
+          # Use the official GitHub index and package at the same pinned revision.
+          export TINY_BOARD_BASE="https://raw.githubusercontent.com/TinyCircuits/Arduino-Boards/$TINY_BOARD_REVISION"
+          export TINY_BOARD_INDEX="$RUNNER_TEMP/package_tinycircuits_index.json"
+          curl --fail --silent --show-error --location --retry 3 "$TINY_BOARD_BASE/package_tinycircuits_index.json" -o "$TINY_BOARD_INDEX"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path(os.environ["TINY_BOARD_INDEX"])
+          data = json.loads(path.read_text(encoding="utf-8-sig"))
+          matches = [
+              (package, platform)
+              for package in data["packages"] if package["name"] == "TinyCircuits"
+              for platform in package["platforms"]
+              if platform["architecture"] == "samd" and platform["version"] == "1.1.0"
+          ]
+          if len(matches) != 1:
+              raise SystemExit("Expected exactly one TinyCircuits SAMD 1.1.0 platform")
+          package, platform = matches[0]
+          platform["url"] = os.environ["TINY_BOARD_BASE"] + "/Packages/tinycircuits-samd-1.1.0.zip"
+          # Keep the original archive checksum and Arduino tool dependencies.
+          package["platforms"] = [platform]
+          path.write_text(json.dumps({"packages": [package]}), encoding="utf-8")
+          PY
+          index_url="file://$TINY_BOARD_INDEX"
+          arduino-cli core update-index --additional-urls "$index_url"
+          arduino-cli core install TinyCircuits:samd@1.1.0 --additional-urls "$index_url"
           arduino-cli lib install TinyScreen@1.1.0
       - name: Build TinyZero firmware
         env:

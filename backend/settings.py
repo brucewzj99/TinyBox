@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / "config.json"
 ENV_FILE = ROOT.parent / ".env"
 DEFAULT_SCREENS = ("clock", "host", "spotify", "codex", "claude", "agents", "weather", "status")
-DEFAULT_SPOTIFY_ENV = "SPOTIPY_CLIENT_ID"
+DEFAULT_SPOTIFY_ENV = "SPOTIFY_CLIENT_ID"
 DEFAULT_SCREEN_REFRESH = {"clock": 1, "host": 3, "spotify": 3, "codex": 10, "claude": 5, "agents": 5, "weather": 10, "status": 5}
 
 
