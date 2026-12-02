@@ -8,6 +8,11 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
 from dashboard import Dashboard, SpotifyCommandTimeout, frame, spotify_for_startup, spotify_frame
 
 class TestDashboard(unittest.TestCase):
+    def test_default_pages_include_all_screens_and_skip_unconfigured_spotify(self):
+        with_spotify = Dashboard(spotify=Mock(), settings={})
+        self.assertEqual(with_spotify.pages, ["clock", "host", "spotify", "codex", "status"])
+        self.assertEqual(Dashboard(settings={}).pages, ["clock", "host", "codex", "status"])
+
     def test_frame_bounds(self):
         p=frame("LONG HEADER STRING","你好"+("a"*90),progress=500)
         self.assertEqual(len(p),5)

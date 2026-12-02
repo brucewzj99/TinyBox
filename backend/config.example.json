@@ -2,7 +2,9 @@
   "screens": [
     "clock",
     "host",
-    "spotify"
+    "spotify",
+    "codex",
+    "status"
   ],
   "auto_rotate": true,
   "rotation_seconds": 15,

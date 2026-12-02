@@ -23,7 +23,7 @@ class TestLocalSettings(unittest.TestCase):
             copyfile(REPO / "backend/config.example.json", backend / "config.example.json")
             with patch("settings.ROOT", backend), patch("settings.CONFIG", config_file), patch("settings.ENV_FILE", env_file):
                 prepare_desktop_files()
-                self.assertEqual(config()["screens"], ["clock", "host", "spotify"])
+                self.assertEqual(config()["screens"], ["clock", "host", "spotify", "codex", "status"])
                 self.assertIn("SPOTIPY_CLIENT_ID=\n", env_file.read_text())
                 custom = {"screens": ["host", "clock"], "auto_rotate": False}
                 config_file.write_text(json.dumps(custom), encoding="utf-8-sig")

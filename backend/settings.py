@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / "config.json"
 ENV_FILE = ROOT.parent / ".env"
-DEFAULT_SCREENS = ("clock", "host", "spotify")
+DEFAULT_SCREENS = ("clock", "host", "spotify", "codex", "status")
 DEFAULT_SPOTIFY_ENV = "SPOTIPY_CLIENT_ID"
 
 

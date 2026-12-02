@@ -47,7 +47,7 @@ If the COM port is missing, try a data cable and the TinyZero recovery procedure
 
 1. Enable Bluetooth on the PC. If your phone is running the TinyBox bridge, tap **Stop bridge** in the phone app to release the display.
 2. Double-click **start-windows.bat**. The launcher installs dependencies and creates `backend/config.json` and `.env` if needed. The bridge scans for TinyBox and reconnects automatically. Leave the terminal running and the PC awake for live updates.
-3. The clock and PC stats are available on a fresh setup. Edit the [screen list](#choose-your-screens) and restart the bridge when you want to customize it.
+3. A fresh setup lists all five screens. Edit the [screen list](#choose-your-screens) and restart the bridge to change what rotates.
 
 To create the configuration files before connecting the display, run:
 
@@ -59,13 +59,33 @@ To target a particular device, run from the terminal:
 
 On macOS or Linux, use `sh start-desktop.sh`. The same flags work there. Linux requires a functioning BlueZ BLE stack. These platforms are not yet validated.
 
+### Run directly with Python
+
+From the TinyBox repository folder on Windows:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe desktop\bridge.py
+```
+
+On macOS or Linux:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python desktop/bridge.py
+```
+
+With a virtual environment already active and the dependencies installed, run `python desktop/bridge.py`. The direct entry point creates the same starter config and `.env`. Append `--setup` to create them and exit, `--auth-only` for Spotify authorization, or `--address` followed by your display's BLE address to select it.
+
 ## Choose your screens
 
-Open `backend/config.json` in a text editor. The `screens` array controls the order. Include a key to show that page and remove it to hide the page. For example, this layout starts with PC stats, then rotates to the clock and Codex:
+Open `backend/config.json` in a text editor. A fresh config lists all five screen keys in slideshow order. Remove keys to hide pages and reorder the array to change the sequence. If you already have a config, add any missing keys you want to show. The starter config looks like this:
 
 ```json
 {
-  "screens": ["host", "clock", "codex"],
+  "screens": ["clock", "host", "spotify", "codex", "status"],
   "auto_rotate": true,
   "rotation_seconds": 15,
   "spotify": {
@@ -80,9 +100,9 @@ Open `backend/config.json` in a text editor. The `screens` array controls the or
 | `host` | CPU and RAM usage | Uses the PC running the bridge |
 | `spotify` | Track, artist, progress, and playback controls | [Spotify Client ID and authorization](#spotify-setup-optional) |
 | `codex` | Remaining ChatGPT quota and next reset | Codex CLI signed in on the PC |
-| `status` | A custom status feed, such as Hermes | [A local JSON producer](#extend-it) |
+| `status` | The latest local alert or status update | [Status feed examples](docs/status.md) |
 
-Set `auto_rotate` to `false` to change pages with the buttons only. `rotation_seconds` sets the delay between slides with a five-second minimum. If none of the configured screens are available, TinyBox shows the clock.
+Set `auto_rotate` to `false` to change pages with the buttons only. `rotation_seconds` sets the delay between slides with a five-second minimum. Spotify is skipped until authorization is configured. Codex shows a setup message when its CLI is unavailable, and Status shows an idle message until a feed posts an update. If none of the configured screens are available, TinyBox shows the clock.
 
 The Codex page reads from the local [Codex CLI](https://developers.openai.com/codex/cli) and refreshes at most once every five minutes. Set `TINYBOX_CODEX_BIN` in `.env` if the executable is outside the bridge's PATH. Restart TinyBox after editing the configuration.
 
@@ -110,11 +130,7 @@ Use the native Android BLE app and Python backend if you want the phone to host 
 
 ## Extend it
 
-A local producer can atomically write backend/status.json with fields header, title, subtitle, detail and updated_at (Unix seconds). The status page expires after 120 seconds. Example:
-
-    {"header":"HERMES","title":"Online","subtitle":"Tasks: 3","detail":"No failures","updated_at":1733000000}
-
-Use a current timestamp, not the example. Do not place secrets or private messages on a shared display. See [protocol](docs/protocol.md).
+The Status page can show a short Telegram bot alert, a completed Hermes task, backup progress, or a failed build. A local script supplies the latest update through `backend/status.json`. [Try the Telegram-style example](docs/status.md)
 
 ## Troubleshooting and security
 
