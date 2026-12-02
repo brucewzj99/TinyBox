@@ -1,9 +1,14 @@
 #include <assert.h>
 #include <string.h>
 #include "../firmware/TinyBox/WidgetLayout.h"
+#include "../firmware/TinyBox/CompactFont.h"
 #include "../firmware/TinyBox/Frame.h"
 
 int main() {
+  assert(compactChars(44, 20) == 11 && compactChars(3, 1) == 1);
+  assert(compactGlyph('a') == compactGlyph('A'));
+  assert(compactPixel('A', 1, 0) && !compactPixel('A', 0, 0));
+  assert(!compactPixel('A', 3, 0) && !compactPixel('A', 0, 5));
   WidgetLayout layout;
   assert(decodeSplit("W2H1SPWE", layout));
   assert(layout.mode == 'H' && layout.battery && !strcmp(layout.first, "SP") && !strcmp(layout.second, "WE"));

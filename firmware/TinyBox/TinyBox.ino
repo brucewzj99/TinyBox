@@ -8,6 +8,7 @@
 #include "Frame.h"
 #include "GifAnimation.h"
 #include "WidgetLayout.h"
+#include "CompactFont.h"
 #define BLE_DEBUG false
 #define SerialMonitorInterface SerialUSB
 #define PIPE_UART_OVER_BTLE_UART_TX_TX 0
@@ -162,6 +163,23 @@ void fittedLine(int x, int y, int width, const char *value, uint8_t color, bool 
   display.setFont(thinPixel7_10ptFontInfo);
 }
 
+void compactLine(int x, int y, int width, const char *value, uint8_t color) {
+  if (width <= 0 || width > 96 || x < 0 || x + width > 96 || y < 0 || y + 5 > 64) return;
+  size_t count = compactChars(width, strlen(value));
+  if (!count) return;
+  const size_t pixelsWide = count * 4 - 1;
+  uint8_t pixels[96 * 5] = {};
+  for (size_t i = 0; i < count; ++i) {
+    for (uint8_t row = 0; row < 5; ++row) {
+      for (uint8_t col = 0; col < 3; ++col) {
+        if (compactPixel(value[i], col, row)) pixels[row * pixelsWide + i * 4 + col] = color;
+      }
+    }
+  }
+  display.setX(x, x + pixelsWide - 1); display.setY(y, y + 4);
+  display.startData(); display.writeBuffer(pixels, pixelsWide * 5); display.endTransfer();
+}
+
 void batteryAt() {
   char value[8];
   if (battery < 0) strcpy(value, "--%");
@@ -238,7 +256,7 @@ void drawCompact(const char *code, const char *mainText, const char *aux,
     icon = aux[0] - '0';
     ++aux;
   }
-  fittedLine(x + 2, y, headingWidth, widgetLabel(code), TS_8b_Green);
+  compactLine(x + 2, y + 1, headingWidth, widgetLabel(code), TS_8b_Green);
   int textX = x + 2;
   int mainY = y + (vertical ? 22 : 10);
   int auxY = y + (vertical ? 42 : 22);
@@ -252,7 +270,7 @@ void drawCompact(const char *code, const char *mainText, const char *aux,
   }
   int remaining = x + width - textX - 2;
   fittedLine(textX, mainY, remaining, mainText, TS_8b_White);
-  if (aux[0]) fittedLine(textX, auxY, remaining, aux, TS_8b_White);
+  if (aux[0]) compactLine(textX, auxY, remaining, aux, TS_8b_White);
   int value = music ? frame.progress : percentIn(mainText);
   if (vertical && value >= 0) gauge(x + 3, y + 59, width - 6, value, TS_8b_Green);
   if (!vertical && music) gauge(x + 21, y + 29, width - 23, frame.progress, TS_8b_Green);
@@ -266,7 +284,7 @@ void drawSplit(const WidgetLayout &layout) {
               horizontal ? 32 : 64, horizontal ? (layout.battery ? 63 : 92) : 44);
   drawCompact(layout.second, frame.subtitle, second, horizontal ? 0 : 48,
               horizontal ? 32 : 0, horizontal ? 96 : 48,
-              horizontal ? 32 : 64, horizontal ? 92 : (layout.battery ? 17 : 44));
+              horizontal ? 32 : 64, horizontal ? 92 : (layout.battery ? 16 : 44));
   if (horizontal) display.drawRect(0, 31, 96, 1, TSRectangleFilled, TS_8b_Gray);
   else display.drawRect(47, 0, 1, 64, TSRectangleFilled, TS_8b_Gray);
   if (layout.battery) batteryAt();

@@ -87,7 +87,7 @@ function widget(id,x,y,w,h,battery){
   if(id==="gif"){[[0,0],[2,0],[-1,1],[0,1],[1,1],[2,1],[3,1],[-1,2],[1,2],[3,2],[0,3],[2,3]].forEach(([a,b])=>rect(x+w/2-8+a*5,y+h/2-9+b*5,5,5,"#62e99c"));ctx.restore();return;}
   const full=w===96&&h===64,vertical=h===64&&!full;
   const values=sample[id]||["Unavailable","",""];
-  text((labels[id]||id).toUpperCase(),x+2,y+8,battery?Math.min(w-4,63):w-4,7,"#55df94");
+  text((labels[id]||id).toUpperCase(),x+2,y+(full?8:6),battery?Math.min(w-4,w===48?16:63):w-4,full?7:5.5,"#55df94");
   if(full){
     if(id==="weather"||id==="rain"){weather(x+2,y+14);text(values[0],x+22,y+26,w-24,11);text(values[1],x+2,y+43,w-4,8);text(values[2],x+2,y+58,w-4,8);}
     else if(id==="spotify"){music(x+2,y+14);text(values[0],x+22,y+25,w-24,11);text(values[1],x+2,y+40,w-4,11);text(values[2],x+2,y+55,w-4,7);bar(x+1,y+60,w-2,62);}
@@ -98,7 +98,7 @@ function widget(id,x,y,w,h,battery){
     const graphic=id==="weather"?weather:id==="spotify"?music:null;
     let tx=x+2,my=y+(vertical?35:20),ay=y+(vertical?53:30);
     if(graphic){graphic(vertical?x+16:x+2,y+(vertical?10:14));if(!vertical)tx=x+21;}
-    text(primary,tx,my,x+w-tx-2,7);text(aux,tx,ay,x+w-tx-2,6);
+    text(primary,tx,my,x+w-tx-2,7);text(aux.toUpperCase(),tx,ay-2,x+w-tx-2,5.5);
     if(id==="spotify")bar(tx,y+(vertical?59:29),x+w-tx-2,62);
     else if(vertical&&primary.includes("%")){const p=Number((primary.match(/(\d+)%/)||[])[1]);if(Number.isFinite(p))bar(x+3,y+59,w-6,p);}
   }
