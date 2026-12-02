@@ -88,6 +88,10 @@ Open `backend/config.json` in a text editor. A fresh config lists all five scree
   "screens": ["clock", "host", "spotify", "codex", "status"],
   "auto_rotate": true,
   "rotation_seconds": 15,
+  "display_refresh_seconds": 1,
+  "codex": {
+    "refresh_seconds": 60
+  },
   "spotify": {
     "client_id_env": "SPOTIPY_CLIENT_ID"
   }
@@ -99,12 +103,18 @@ Open `backend/config.json` in a text editor. A fresh config lists all five scree
 | `clock` | Local time and date | Uses the PC's system clock |
 | `host` | CPU and RAM usage | Uses the PC running the bridge |
 | `spotify` | Track, artist, progress, and playback controls | [Spotify Client ID and authorization](#spotify-setup-optional) |
-| `codex` | Remaining ChatGPT quota and next reset | Codex CLI signed in on the PC |
+| `codex` | Remaining ChatGPT quota and next reset | [Install and sign in to Codex CLI](docs/codex.md) |
 | `status` | The latest local alert or status update | [Status feed examples](docs/status.md) |
 
-Set `auto_rotate` to `false` to change pages with the buttons only. `rotation_seconds` sets the delay between slides with a five-second minimum. Spotify is skipped until authorization is configured. Codex shows a setup message when its CLI is unavailable, and Status shows an idle message until a feed posts an update. If none of the configured screens are available, TinyBox shows the clock.
+Set `auto_rotate` to `false` to change pages with the buttons only. Spotify is skipped until authorization is configured. Codex shows a setup message when its CLI is unavailable, and Status shows an idle message until a feed posts an update. If none of the configured screens are available, TinyBox shows the clock.
 
-The Codex page reads from the local [Codex CLI](https://developers.openai.com/codex/cli) and refreshes at most once every five minutes. Set `TINYBOX_CODEX_BIN` in `.env` if the executable is outside the bridge's PATH. Restart TinyBox after editing the configuration.
+| Setting | What it controls |
+| --- | --- |
+| `rotation_seconds` | Time on each page. Defaults to 15 seconds, with a two-second minimum. |
+| `display_refresh_seconds` | How often the PC sends a frame. Defaults to one second, with a one-second minimum. |
+| `codex.refresh_seconds` | How often to check quota while the Codex page is visible. Defaults to 60 seconds, with a 30-second minimum for automatic checks. |
+
+The Spotify page updates playback details every three seconds while visible and advances the progress bar between checks. Restart TinyBox after editing the configuration.
 
 Top-left and top-right change tracks on Spotify and change pages elsewhere. Bottom-left toggles playback on Spotify and refreshes elsewhere. Bottom-right goes to the next page. The percentage at the top right is the TinyZero's estimated battery level.
 
@@ -136,6 +146,7 @@ The Status page can show a short Telegram bot alert, a completed Hermes task, ba
 
 - BLE device missing: close competing bridges/scanners, check shield stack and power-cycle.
 - **No bridge data** means BLE is connected but the OLED has received no complete frame for 30 seconds. On a PC, check the bridge terminal for BLE errors and confirm the computer is awake. On Android, refer to the [troubleshooting guide](docs/android.md#troubleshoot-no-bridge-data).
+- **CLI missing** or **Usage unknown** on the Codex page means the bridge needs a reachable CLI or a signed-in account. The [Codex setup guide](docs/codex.md) includes a command to check quota without Bluetooth.
 - Spotify 401/403: check app access, Premium and scopes; reauthorize if needed. 429: allow rate-limit backoff. If a control times out, check playback before pressing again.
 - The BLE UART itself has no cryptographic authentication. Use on trusted premises; stop the bridge when not needed. Anyone nearby may connect to an unoccupied shield. Never send credentials over BLE.
 - Battery voltage must be checked against a multimeter for your revision; USB charging affects readings.

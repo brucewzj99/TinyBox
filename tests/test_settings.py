@@ -8,10 +8,15 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "backend"))
-from settings import config, env_value, prepare_desktop_files
+from settings import config, display_refresh_seconds, env_value, prepare_desktop_files
 
 
 class TestLocalSettings(unittest.TestCase):
+    def test_desktop_frame_interval_defaults_to_one_second(self):
+        self.assertEqual(display_refresh_seconds({}), 1)
+        self.assertEqual(display_refresh_seconds({"display_refresh_seconds": 0.2}), 1)
+        self.assertEqual(display_refresh_seconds({"display_refresh_seconds": 2.5}), 2.5)
+
     def test_first_run_creates_files_and_second_run_preserves_them(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

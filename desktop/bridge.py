@@ -7,7 +7,7 @@ import sys
 import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
 from dashboard import Dashboard, COMMANDS, SPOTIFY_COMMAND_TIMEOUT, SpotifyCommandTimeout, spotify_auth, spotify_for_startup
-from settings import config, env_value, prepare_desktop_files, spotify_client_id
+from settings import config, display_refresh_seconds, env_value, prepare_desktop_files, spotify_client_id
 from bleak import BleakClient, BleakScanner
 SERVICE="6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e"
@@ -34,7 +34,7 @@ async def handle_buttons(dashboard, queue, refresh):
             print("Command failed:", type(e).__name__, flush=True)
 
 
-async def run(dashboard, address):
+async def run(dashboard, address, refresh_seconds=1):
     while True:
         try:
             print("Scanning for TinyBox...",flush=True)
@@ -59,13 +59,16 @@ async def run(dashboard, address):
                 try:
                     while client.is_connected:
                         refresh.clear()
+                        frame_started = time.monotonic()
                         packets=await asyncio.to_thread(dashboard.packets)
                         for packet in packets:
                             await client.write_gatt_char(rx,packet.encode("ascii"),response="write" in rx.properties)
                             await asyncio.sleep(.15)
                         print(" | ".join(packets),flush=True)
-                        with suppress(asyncio.TimeoutError):
-                            await asyncio.wait_for(refresh.wait(), timeout=2)
+                        remaining = refresh_seconds - (time.monotonic() - frame_started)
+                        if remaining > 0:
+                            with suppress(asyncio.TimeoutError):
+                                await asyncio.wait_for(refresh.wait(), timeout=remaining)
                 finally:
                     buttons.cancel()
                     with suppress(asyncio.CancelledError):
@@ -92,5 +95,5 @@ if __name__=="__main__":
     else:
         sp = spotify_for_startup(args.spotify, settings, interactive=True)
         address = args.address if args.address is not None else env_value("TINYBOX_ADDRESS")
-        try:asyncio.run(run(Dashboard(sp, settings),address))
+        try:asyncio.run(run(Dashboard(sp, settings), address, display_refresh_seconds(settings)))
         except KeyboardInterrupt:pass

@@ -1,11 +1,29 @@
 """Read rate limits from the local Codex CLI without blocking display updates."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 import json
+import os
+import shutil
+import sys
 import time
 from settings import env_value
 
-REFRESH_SECONDS = 300
+DEFAULT_REFRESH_SECONDS = 60
+
+
+def codex_executable():
+    configured = env_value("TINYBOX_CODEX_BIN")
+    command = os.path.expandvars(os.path.expanduser(configured)) if configured else "codex"
+    binary = shutil.which(command)
+    if binary is None and not configured and sys.platform == "win32":
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            install_dir = os.path.join(local_app_data, "Programs", "OpenAI", "Codex", "bin")
+            binary = shutil.which("codex", path=install_dir)
+    if binary is None:
+        raise FileNotFoundError("Install Codex CLI or set TINYBOX_CODEX_BIN in .env to its executable path.")
+    return binary
 
 
 async def exchange(process):
@@ -36,22 +54,21 @@ async def exchange(process):
     return await reply(2)
 
 
-async def read_limits():
-    binary = env_value("TINYBOX_CODEX_BIN") or "codex"
+async def read_limits(binary=None):
     process = await asyncio.create_subprocess_exec(
-        binary, "app-server", "--listen", "stdio://",
+        binary or codex_executable(), "app-server", "--listen", "stdio://",
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:
         return await asyncio.wait_for(exchange(process), timeout=8)
     finally:
+        process.stdin.close()
         if process.returncode is None:
-            try:
+            with suppress(ProcessLookupError):
                 process.kill()
-            except ProcessLookupError:
-                pass
-        await process.communicate()
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(process.communicate(), timeout=1)
 
 
 def window_label(minutes, fallback):
@@ -93,21 +110,28 @@ def usage_lines(result, now):
     return (lines[0], lines[1] if len(lines) > 1 else "", detail)
 
 
-def fetch_lines():
+def fetch_lines(binary=None):
     try:
-        return usage_lines(asyncio.run(read_limits()), time.time())
+        return usage_lines(asyncio.run(read_limits(binary)), time.time())
     except FileNotFoundError:
-        return ("CLI missing", "Install Codex", "")
-    except (OSError, RuntimeError, ValueError, AttributeError, asyncio.TimeoutError):
+        return ("CLI missing", "Install Codex", "See PC guide")
+    except asyncio.TimeoutError:
+        return ("CLI timed out", "See PC guide", "")
+    except (OSError, RuntimeError, ValueError, AttributeError):
         return ("Usage unknown", "Check login", "")
 
 
 class CodexUsage:
-    def __init__(self):
+    def __init__(self, refresh_seconds=DEFAULT_REFRESH_SECONDS):
+        self.refresh_seconds = max(30, int(refresh_seconds))
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tinybox-codex")
         self.future = None
         self.next_check = 0
         self.latest = ("Loading...", "", "")
+
+    def request_refresh(self):
+        if self.future is None or self.future.done():
+            self.next_check = 0
 
     def lines(self):
         if self.future is not None and self.future.done():
@@ -116,5 +140,15 @@ class CodexUsage:
         now = time.monotonic()
         if self.future is None and now >= self.next_check:
             self.future = self.worker.submit(fetch_lines)
-            self.next_check = now + REFRESH_SECONDS
+            self.next_check = now + self.refresh_seconds
         return self.latest
+
+
+if __name__ == "__main__":
+    try:
+        binary = codex_executable()
+    except FileNotFoundError as error:
+        print(error, file=sys.stderr)
+        sys.exit(1)
+    print(f"Codex CLI: {binary}")
+    print(*filter(None, fetch_lines(binary)), sep="\n")

@@ -8,7 +8,7 @@ import textwrap
 from threading import Lock
 import time
 import unicodedata
-from codex_usage import CodexUsage
+from codex_usage import CodexUsage, DEFAULT_REFRESH_SECONDS
 from settings import ROOT, DEFAULT_SCREENS, config, spotify_client_id
 
 CACHE = ROOT / ".spotify-token-cache"
@@ -16,6 +16,7 @@ SCOPES = "user-read-playback-state user-read-currently-playing user-modify-playb
 REDIRECT = "http://127.0.0.1:8888/callback"
 COMMANDS = {"NEXT","PREV","TOGGLE","REFRESH","PAGE_NEXT","PAGE_PREV"}
 SPOTIFY_COMMAND_TIMEOUT = 8
+SPOTIFY_REFRESH_SECONDS = 3
 
 
 class SpotifyCommandTimeout(RuntimeError):
@@ -32,14 +33,17 @@ def frame(header, title, subtitle="", detail="", playing=False, progress=0):
     return ["H:"+clip(header,9),"T:"+clip(title),"U:"+clip(subtitle),"A:"+clip(detail),
             f"P:{int(bool(playing))}{max(0,min(100,int(progress))):03d}"]
 
-def spotify_frame(state):
+def spotify_frame(state, elapsed=0):
     state=state or {}; item=state.get("item") or {}
     lines=textwrap.wrap(clean(item.get("name")) or "No track",width=13)
     second=lines[1] if len(lines)>1 else ""
     if len(lines)>2: second=second[:10]+"..."
     artist=", ".join(a.get("name","") for a in item.get("artists",[])) or (item.get("show") or {}).get("name","")
     duration=item.get("duration_ms") or 0
-    progress=round(100*(state.get("progress_ms") or 0)/duration) if duration else 0
+    position = state.get("progress_ms") or 0
+    if state.get("is_playing"):
+        position += 1000 * elapsed
+    progress = round(100 * position / duration) if duration else 0
     return frame("SPOTIFY",lines[0],second,artist,state.get("is_playing"),progress)
 
 def spotify_auth(client_id, interactive=False):
@@ -79,13 +83,16 @@ class Dashboard:
         allowed={"clock","spotify","host","status","codex"}
         self.pages=[p for p in settings.get("screens", DEFAULT_SCREENS) if p in allowed and (p!="spotify" or spotify)]
         if not self.pages: self.pages=["clock"]
-        self.interval=max(5,int(settings.get("rotation_seconds",15)))
+        self.interval=max(2,int(settings.get("rotation_seconds",15)))
         self.rotate=settings.get("auto_rotate",True)
         self.index=0;self.changed=time.monotonic();self.state=None;self.fetched=0;self.retry=0;self.error=False
         self.lock = Lock()
         self.spotify_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tinybox-spotify") if spotify else None
         self.refresh_future = self.command_future = None
-        self.codex = CodexUsage() if "codex" in self.pages else None
+        self.codex = None
+        if "codex" in self.pages:
+            refresh_seconds = settings.get("codex", {}).get("refresh_seconds", DEFAULT_REFRESH_SECONDS)
+            self.codex = CodexUsage(refresh_seconds)
     @property
     def page(self): return self.pages[self.index]
     def move(self,direction):
@@ -120,7 +127,7 @@ class Dashboard:
             if page == "codex":
                 return frame("CODEX", *self.codex.lines())
             if page == "spotify":
-                if (now >= self.retry and (self.state is None or now - self.fetched >= 5)
+                if (now >= self.retry and (self.state is None or now - self.fetched >= SPOTIFY_REFRESH_SECONDS)
                         and (self.refresh_future is None or self.refresh_future.done())
                         and (self.command_future is None or self.command_future.done())):
                     self.refresh_future = self.spotify_worker.submit(self.fetch)
@@ -128,7 +135,7 @@ class Dashboard:
                     return frame("SPOTIFY", "API unavailable", "Check host")
                 if self.state is None:
                     return frame("SPOTIFY", "Loading...")
-                return spotify_frame(self.state)
+                return spotify_frame(self.state, now - self.fetched if self.fetched else 0)
         if page=="clock":
             now=dt.datetime.now().astimezone()
             return frame("CLOCK",now.strftime("%H:%M:%S"),now.strftime("%a %d %b"),"Local time")
@@ -153,7 +160,10 @@ class Dashboard:
                 self.move(1 if cmd == "PAGE_NEXT" else -1)
                 return
             if cmd == "REFRESH":
-                self.fetched = 0
+                if self.page == "codex":
+                    self.codex.request_refresh()
+                else:
+                    self.fetched = 0
                 return
             if self.page != "spotify" or not self.spotify:
                 return

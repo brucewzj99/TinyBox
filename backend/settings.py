@@ -1,5 +1,6 @@
 """Local TinyBox settings shared by the desktop bridge and Android backend."""
 import json
+import math
 import os
 from pathlib import Path
 
@@ -30,6 +31,11 @@ def config():
     if not CONFIG.exists():
         return {}
     return json.loads(CONFIG.read_text(encoding="utf-8-sig"))
+
+
+def display_refresh_seconds(settings):
+    seconds = float(settings.get("display_refresh_seconds", 1))
+    return max(1, seconds) if math.isfinite(seconds) else 1
 
 
 def env_value(name):

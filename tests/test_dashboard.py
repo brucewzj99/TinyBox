@@ -21,6 +21,17 @@ class TestDashboard(unittest.TestCase):
     def test_spotify_progress(self):
         p=spotify_frame({"is_playing":True,"progress_ms":500,"item":{"name":"Test","artists":[{"name":"Artist"}],"duration_ms":1000}})
         self.assertEqual(p,["H:SPOTIFY","T:Test","U:","A:Artist","P:1050"])
+
+    def test_spotify_only_advances_playing_progress_between_reads(self):
+        state = {"is_playing": True, "progress_ms": 1000, "item": {"duration_ms": 10000}}
+        self.assertEqual(spotify_frame(state, elapsed=2)[-1], "P:1030")
+        state["is_playing"] = False
+        self.assertEqual(spotify_frame(state, elapsed=2)[-1], "P:0010")
+
+    def test_slideshow_allows_two_second_rotation(self):
+        dashboard = Dashboard(settings={"screens": ["clock", "host"], "rotation_seconds": 2})
+        self.assertEqual(dashboard.interval, 2)
+
     def test_navigation(self):
         d=Dashboard(settings={"screens":["clock","spotify","host"],"auto_rotate":False})
         self.assertEqual(d.page,"clock")

@@ -8,6 +8,10 @@
   ],
   "auto_rotate": true,
   "rotation_seconds": 15,
+  "display_refresh_seconds": 1,
+  "codex": {
+    "refresh_seconds": 60
+  },
   "spotify": {
     "client_id_env": "SPOTIPY_CLIENT_ID"
   }
