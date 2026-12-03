@@ -22,7 +22,7 @@ public class BridgeService extends Service {
         RX=UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e"),
         TX=UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e"),
         CCC=UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
-    static final Set<String> COMMANDS=new HashSet<>(Arrays.asList("NEXT","PREV","TOGGLE","REFRESH","PAGE_NEXT","PAGE_PREV"));
+    static final Set<String> COMMANDS=new HashSet<>(Arrays.asList("NEXT","PREV","TOGGLE","REFRESH","PAGE_NEXT","PAGE_PREV","BTN_UL","BTN_UR","BTN_LL","BTN_LR"));
     final Handler h=new Handler(Looper.getMainLooper());
     final DisplayScanner scanner = new DisplayScanner();
     final ScheduledExecutorService io=Executors.newSingleThreadScheduledExecutor();

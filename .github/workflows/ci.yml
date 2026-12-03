@@ -23,6 +23,16 @@ jobs:
       - run: python -m pip install -r requirements.txt -r firmware/requirements-gif.txt
       - run: python -m compileall -q backend desktop firmware tests
       - run: python -m unittest discover -s tests -v
+  configurator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check docs/configurator/model.js
+      - run: node --check docs/configurator/app.js
+      - run: node --test tests/test_configurator.cjs
   firmware:
     runs-on: ubuntu-latest
     env:
@@ -38,6 +48,14 @@ jobs:
           "$RUNNER_TEMP/test-tinybox-frame"
           g++ -std=c++11 -Wall -Wextra -Werror tests/test_gif_clock.cpp -o "$RUNNER_TEMP/test-tinybox-gif"
           "$RUNNER_TEMP/test-tinybox-gif"
+          g++ -std=c++11 -Wall -Wextra -Werror tests/test_widget_layout.cpp -o "$RUNNER_TEMP/test-tinybox-widgets"
+          "$RUNNER_TEMP/test-tinybox-widgets"
+          g++ -std=c++11 -Wall -Wextra -Werror tests/test_render_plan.cpp -o "$RUNNER_TEMP/test-tinybox-render-plan"
+          "$RUNNER_TEMP/test-tinybox-render-plan"
+          g++ -std=c++11 -Wall -Wextra -Werror -Itests/firmware_stubs tests/test_firmware_render.cpp -o "$RUNNER_TEMP/test-tinybox-render"
+          "$RUNNER_TEMP/test-tinybox-render"
+          g++ -std=c++11 -Wall -Wextra -Werror -Itests/firmware_stubs tests/test_usb_firmware.cpp -o "$RUNNER_TEMP/test-tinybox-usb"
+          "$RUNNER_TEMP/test-tinybox-usb"
       - uses: arduino/setup-arduino-cli@v2
         with:
           version: '1.6.0'
@@ -75,7 +93,13 @@ jobs:
           arduino-cli core update-index --additional-urls "$index_url"
           arduino-cli core install TinyCircuits:samd@1.1.0 --additional-urls "$index_url"
           arduino-cli lib install TinyScreen@1.1.0
-      - name: Build TinyZero firmware
+      - name: Build USB firmware
+        env:
+          ARDUINO_DIRECTORIES_USER: ${{ runner.temp }}/arduino
+        run: |
+          python firmware/prepare_usb.py
+          arduino-cli compile --fqbn TinyCircuits:samd:tinyzero --output-dir "$RUNNER_TEMP/tinybox-firmware" firmware/TinyBoxUSB
+      - name: Build Bluetooth firmware
         env:
           ARDUINO_DIRECTORIES_USER: ${{ runner.temp }}/arduino
         run: |
@@ -85,7 +109,7 @@ jobs:
           mkdir -p "$ARDUINO_DIRECTORIES_USER/libraries"
           unzip -q "$stble_zip" -d "$ARDUINO_DIRECTORIES_USER/libraries"
           python firmware/prepare.py
-          arduino-cli compile --fqbn TinyCircuits:samd:tinyzero --output-dir "$RUNNER_TEMP/tinybox-firmware" firmware/TinyBox
+          arduino-cli compile --fqbn TinyCircuits:samd:tinyzero --build-property compiler.cpp.extra_flags=-DTINYBOX_USE_BLE=1 --output-dir "$RUNNER_TEMP/tinybox-ble-firmware" firmware/TinyBox
       - name: Compile custom GIF firmware
         env:
           ARDUINO_DIRECTORIES_USER: ${{ runner.temp }}/arduino
@@ -93,11 +117,11 @@ jobs:
           python -m pip install -r firmware/requirements-gif.txt
           python -c 'from PIL import Image; a = Image.new("RGB", (12, 8), "red"); b = Image.new("RGB", (12, 8), "blue"); a.save("ci-demo.gif", save_all=True, append_images=[b], duration=100, loop=0)'
           python firmware/convert_gif.py ci-demo.gif
-          arduino-cli compile --fqbn TinyCircuits:samd:tinyzero --output-dir "$RUNNER_TEMP/tinybox-gif-firmware" firmware/TinyBox
+          arduino-cli compile --fqbn TinyCircuits:samd:tinyzero --build-property compiler.cpp.extra_flags=-DTINYBOX_USE_BLE=1 --output-dir "$RUNNER_TEMP/tinybox-gif-firmware" firmware/TinyBox
       - uses: actions/upload-artifact@v4
         with:
           name: TinyBox-TinyZero
-          path: ${{ runner.temp }}/tinybox-firmware/TinyBox.ino.bin
+          path: ${{ runner.temp }}/tinybox-firmware/TinyBoxUSB.ino.bin
           if-no-files-found: error
   android:
     runs-on: ubuntu-latest

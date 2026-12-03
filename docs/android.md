@@ -2,6 +2,8 @@
 
 The Android bridge is a development preview. Run the [PC bridge](../README.md#run-tinybox-on-your-pc) when you want the display to show PC stats. Use this guide when the phone will host TinyBox. Termux/Ubuntu runs the Python API, and the native Android service handles BLE. Hermes is optional and independent.
 
+Android requires the Bluetooth firmware and BLE shield described in the [flash instructions](../README.md#quick-start-flash-the-display). The USB firmware is for the desktop serial bridge.
+
 ## Backend
 
 Clone the repository in your existing Ubuntu environment:

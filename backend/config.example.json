@@ -20,7 +20,10 @@
     "agents": 5,
     "weather": 5,
     "status": 10,
-    "gif": 30
+    "gif": 30,
+    "morning": 10,
+    "system_monitor": 5,
+    "music_weather": 9
   },
   "screen_refresh_seconds": {
     "clock": 1,
@@ -44,5 +47,40 @@
   "spotify": {
     "client_id_env": "SPOTIFY_CLIENT_ID",
     "refresh_seconds": 3
+  },
+  "layouts": {
+    "morning": {
+      "layout": "horizontal",
+      "widgets": [
+        "clock",
+        "weather"
+      ],
+      "show_battery": true
+    },
+    "system_monitor": {
+      "layout": "vertical",
+      "widgets": [
+        "cpu",
+        "ram"
+      ],
+      "show_battery": true
+    },
+    "music_weather": {
+      "layout": "horizontal",
+      "widgets": [
+        "spotify",
+        "weather"
+      ],
+      "show_battery": true
+    }
+  },
+  "show_battery": true,
+  "buttons": {
+    "upper_left": "previous",
+    "upper_right": "next",
+    "lower_left": "lock",
+    "lower_right": "shortcut",
+    "shortcut_screen": "clock",
+    "shortcut_seconds": 10
   }
 }
