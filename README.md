@@ -1,6 +1,6 @@
 # TinyBox
 
-A Bluetooth desk dashboard built for **TinyCircuits TinyZero + TinyScreen**. Run the TinyBox bridge on the PC you want to monitor. The display can show that PC's CPU and RAM, local time, Codex quota, Spotify playback, and custom status.
+A USB or Bluetooth desk dashboard built for **TinyCircuits TinyZero + TinyScreen**. Run the TinyBox bridge on the PC you want to monitor. The display can show that PC's CPU and RAM, local time, Codex quota, Spotify playback, and custom status.
 
 Inspired by [PhoneBox](https://github.com/ersinkoc/phonebox).
 
@@ -10,7 +10,7 @@ Inspired by [PhoneBox](https://github.com/ersinkoc/phonebox).
 
 ![Sample TinyBox pages showing Clock, PC stats, Spotify, Codex quota, and custom status](docs/screens.svg)
 
-![TinyBox hardware stack](docs/hardware.svg)
+![TinyBox hardware stack for Bluetooth](docs/hardware.svg)
 
 ## Hardware
 
@@ -18,13 +18,13 @@ Inspired by [PhoneBox](https://github.com/ersinkoc/phonebox).
 | --- | --- |
 | TinyZero processor | ASM2021 Rev5 |
 | TinyScreen OLED shield | ASD2131 Rev5, 96 x 64, four buttons |
-| ST BLE TinyShield | ASD2116 Rev1, BlueNRG-MS |
+| Optional ST BLE TinyShield | ASD2116 Rev1, BlueNRG-MS; required only for Bluetooth |
 | USB data cable | Micro USB |
 | Optional battery | Compatible 3.7 V LiPo, correct polarity and charging specification |
 
 This targets the modular TinyZero setup, not the integrated TinyScreen+. See the [TinyZero tutorial](https://learn.tinycircuits.com/Processors/TinyZero_Setup_Tutorial/) and [BLE shield tutorial](https://learn.tinycircuits.com/Communication/Bluetooth-Low-Energy_TinyShield_Tutorial/).
 
-With the power off and USB disconnected, align the keyed/marked stacking connectors, attach BLE shield above the processor and OLED above BLE. Do not force connectors. Connect USB and switch on. Battery is optional for a desktop display; verify battery charge-current rating and connector polarity before attaching. The diagram is conceptual, not a pinout.
+For USB, stack the OLED on the TinyZero and connect a USB data cable to the PC. For Bluetooth, stack the BLE shield between them as shown. Switch off and disconnect USB before changing the stack; align the keyed/marked connectors and do not force them. Battery is optional for a desktop display; verify battery charge-current rating and connector polarity before attaching. The diagram is conceptual, not a pinout.
 
 ## Quick start: flash the display
 
@@ -34,32 +34,33 @@ With the power off and USB disconnected, align the keyed/marked stacking connect
        https://files.tinycircuits.com/ArduinoBoards/package_tinycircuits_index.json
 
 3. Install Arduino SAMD Boards and TinyCircuits SAMD Boards. Select TinyZero, then your COM port.
-4. Install TinyScreen from Library Manager. Install the [official STBLE library ZIP](https://github.com/TinyCircuits/TinyCircuits-TinyShield-BLE-ASD2116/raw/2dcc1d42c2e63ca9d489355665cf2769600d94d8/examples/STBLE.zip) using Sketch > Include Library > Add .ZIP Library.
+4. Install TinyScreen from Library Manager.
 5. Download this repository using Code > Download ZIP and extract it.
-6. In a terminal opened in the extracted folder run:
+6. For USB, generate the separate USB sketch from a terminal in the repository:
 
-       python firmware/prepare.py
+       python firmware/prepare_usb.py
 
-   Or copy the UART.ino tab from the official STBLE UARTPassThrough example into firmware/TinyBox. The upstream companion file is fetched separately rather than relicensed here.
-7. Open firmware/TinyBox/TinyBox.ino. Verify the TinyBox and UART tabs appear. Click Verify then Upload. The OLED should show BLE WAIT and the display ID.
+7. Open `firmware/TinyBoxUSB/TinyBoxUSB.ino`, then click Verify and Upload. Run the preparation command again after updating firmware or changing the custom GIF.
+
+For Bluetooth instead, install the [official STBLE library ZIP](https://github.com/TinyCircuits/TinyCircuits-TinyShield-BLE-ASD2116/raw/2dcc1d42c2e63ca9d489355665cf2769600d94d8/examples/STBLE.zip), run `python firmware/prepare.py`, and upload `firmware/TinyBox/TinyBox.ino` with its UART tab. The separately downloaded vendor UART file is not included in this repository. The Android bridge requires this Bluetooth firmware.
 
 If the COM port is missing, try a data cable and the TinyZero recovery procedure (hold the underside button while switching on). Do not burn a new bootloader for ordinary uploads.
 
 ## Run TinyBox on your PC
 
-1. Enable Bluetooth on the PC. If your phone is running the TinyBox bridge, tap **Stop bridge** in the phone app to release the display.
-2. Double-click **start-windows.bat**. The launcher installs dependencies and creates `backend/config.json` and `.env` if needed. The bridge scans for TinyBox and reconnects automatically. Leave the terminal running and the PC awake for live updates.
+1. Connect the flashed TinyZero to the PC with a USB data cable. Close Arduino Serial Monitor and stop any other program using its port.
+2. Double-click **start-windows.bat**. The launcher installs dependencies and creates `backend/config.json` and `.env` if needed. The bridge detects a single TinyZero, verifies its firmware, and reconnects automatically. Leave the terminal running and the PC awake for live updates.
 3. A fresh setup lists all available screens. Edit the [screen list](#choose-your-screens) and restart the bridge to change what rotates.
 
 To create the configuration files before connecting the display, run:
 
     start-windows.bat --setup
 
-To target a particular device, run from the terminal:
+If multiple TinyCircuits devices are connected or automatic detection cannot find the display, select the port shown in Arduino IDE or Device Manager:
 
-    start-windows.bat --address AA:BB:CC:DD:EE:FF
+    start-windows.bat --port COM3
 
-On macOS or Linux, use `sh start-desktop.sh`. The same flags work there. Linux requires a functioning BlueZ BLE stack. These platforms are not yet validated.
+For the Bluetooth firmware, use `start-windows.bat --ble`, optionally adding `--address AA:BB:CC:DD:EE:FF`. On macOS or Linux, use `sh start-desktop.sh` with the same flags. Bluetooth on Linux requires a functioning BlueZ stack. These platforms are not yet validated.
 
 ### Run directly with Python
 
@@ -79,7 +80,7 @@ python3 -m venv .venv
 .venv/bin/python desktop/bridge.py
 ```
 
-With a virtual environment already active and the dependencies installed, run `python desktop/bridge.py`. The direct entry point creates the same starter config and `.env`. Append `--setup` to create them and exit, `--auth-only` for Spotify authorization, or `--address` followed by your display's BLE address to select it.
+With a virtual environment already active and the dependencies installed, run `python desktop/bridge.py`. The direct entry point creates the same starter config and `.env`. Append `--setup` to create them and exit, `--auth-only` for Spotify authorization, `--port` to select a USB port, or `--ble` to use Bluetooth.
 
 ## Visual configurator
 
@@ -257,13 +258,14 @@ The Status page is a place for one short message from another program. For examp
 
 ## Troubleshooting and security
 
+- USB device missing: use a data cable, close Serial Monitor or other programs using the port, and select the port with `--port` if needed. A missing TinyBox handshake can mean the wrong port or firmware is selected.
 - BLE device missing: close competing bridges/scanners, check shield stack and power-cycle.
-- **No bridge data** means BLE is connected but the OLED has received no complete frame for 30 seconds. On a PC, check the bridge terminal for BLE errors and confirm the computer is awake. On Android, refer to the [troubleshooting guide](docs/android.md#troubleshoot-no-bridge-data).
+- **No bridge data** means the host is connected but the OLED has received no complete frame for 30 seconds. Check the bridge terminal and confirm the computer is awake. On Android, refer to the [troubleshooting guide](docs/android.md#troubleshoot-no-bridge-data).
 - **CLI missing** or **Usage unknown** on the Codex page means the bridge needs a reachable CLI or a signed-in account. The [Codex setup guide](docs/codex.md) includes a command to check quota without Bluetooth.
 - Spotify 401/403: check app access, Premium and scopes; reauthorize if needed. 429: allow rate-limit backoff. If a control times out, check playback before pressing again.
 - The BLE UART itself has no cryptographic authentication. Use on trusted premises; stop the bridge when not needed. Anyone nearby may connect to an unoccupied shield. Never send credentials over BLE.
 - Battery voltage must be checked against a multimeter for your revision; USB charging affects readings.
-- No direct internet access on the TinyZero. A powered host within BLE range is always required.
+- No direct internet access on the TinyZero. A powered host connected by USB or within BLE range is always required.
 
 ## Credits
 

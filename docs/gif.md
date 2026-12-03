@@ -2,6 +2,8 @@
 
 Based on the RGB332 conversion and local playback approach in [GIF_for_TinyScreen](https://github.com/brucewzj99/GIF_for_TinyScreen).
 
+For the USB sketch, run `python firmware/prepare_usb.py` after converting or removing a custom GIF, then reflash `firmware/TinyBoxUSB/TinyBoxUSB.ino`.
+
 ## Enable the screen
 
 Flash the current TinyBox firmware first. A small built-in pixel animation is available without any extra assets. Add `gif` anywhere in the `screens` list in `backend/config.json`, for example:

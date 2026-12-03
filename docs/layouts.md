@@ -39,4 +39,6 @@ Set `show_battery: false` globally to hide battery on all normal screens; indivi
 
 Spotify's equalizer animates locally while playing, not from actual audio. Album artwork is not transferred over BLE. The normal host view no longer shows redundant online text.
 
+With the current firmware, Spotify refreshes only the parts that changed, such as the progress bar or track text. Split layouts also update the other widget independently. Page or layout changes still redraw the screen. Flash the updated firmware to use this behavior; the existing host and Android BLE protocol remain compatible.
+
 Split-screen labels and secondary text use a dedicated 3×5 pixel font, with compact primary text. The browser preview is deliberately drawn at a higher resolution for readability; it is an approximation, not an exact simulation of the 96×64 OLED.

@@ -1,3 +1,4 @@
 -r backend/requirements.txt
 bleak>=0.22,<3
+pyserial>=3.5,<4
 psutil>=5.9,<8

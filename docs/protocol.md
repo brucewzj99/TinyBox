@@ -1,4 +1,10 @@
-# TinyBox BLE protocol
+# TinyBox transport protocol
+
+## USB serial
+
+The USB firmware uses the TinyZero native serial port at 115200 baud. The desktop bridge sends `HELLO:TINYBOX` followed by a newline and waits for `TINYBOX:USB:1` before sending screen data. Each of the five fields described below is an ASCII line terminated with `\n` (optional `\r` before it); lines are at most 20 bytes before the terminator. The device returns button commands and `FRAME_OK` as newline-terminated lines. It discards oversized lines and resets its pending frame. The desktop bridge sends fields 10 ms apart and keeps sending complete frames to maintain the existing 30-second no-data timeout. The port must be opened with DTR asserted.
+
+## Bluetooth
 
 The firmware advertises as `TinyBox-XXXXXXXX` using a stable ID derived from the TinyZero. Nordic UART service 6e400001-b5a3-f393-e0a9-e50e24dcca9e. Find write and notify characteristics by properties among UUIDs ending in 0002/0003 (full UUID uses the same base as service). The STBLE shield uses write without response. Pace packets 150 ms apart.
 

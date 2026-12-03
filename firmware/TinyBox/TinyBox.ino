@@ -1,22 +1,33 @@
-// TinyBox: TinyZero ASM2021 + TinyScreen ASD2131 + ST BLE ASD2116.
-// Place the manufacturer's UART.ino beside this sketch (see README).
+// TinyBox: TinyZero ASM2021 + TinyScreen ASD2131.
+#ifndef TINYBOX_USE_BLE
+#define TINYBOX_USE_BLE 1
+#endif
 #include <SPI.h>
 #include <Wire.h>
+#if TINYBOX_USE_BLE
 #include <STBLE.h>
+#endif
 #include <TinyScreen.h>
 #include <string.h>
 #include "Frame.h"
 #include "GifAnimation.h"
 #include "WidgetLayout.h"
 #include "CompactFont.h"
+#include "RenderPlan.h"
 #define BLE_DEBUG false
 #define SerialMonitorInterface SerialUSB
+#if TINYBOX_USE_BLE
 #define PIPE_UART_OVER_BTLE_UART_TX_TX 0
-uint8_t ble_rx_buffer[21], ble_rx_buffer_len=0, ble_connection_state=0;
+uint8_t ble_rx_buffer[21], ble_rx_buffer_len=0;
 extern volatile uint8_t set_connectable;
 extern int connected;
+#endif
+uint8_t ble_connection_state=0;
 TinyScreen display(TinyScreenDefault);
 Frame frame;
+Frame drawnFrame;
+bool drawnValid = false, drawnConnected = false;
+int drawnBattery = -1;
 FrameReceiver receiver;
 GifClock gifClock;
 bool gifBrightness = false;
@@ -28,6 +39,11 @@ uint32_t lastMusicDraw=0;
 bool receivedPartial=false, acknowledgeFrame=false;
 uint32_t lastPacket=0,lastDraw=0,lastBattery=0,lastButtonChange=0,nextAdvertise=0;
 uint8_t rawButtons=0,stableButtons=0;
+#if !TINYBOX_USE_BLE
+char usbLine[21];
+uint8_t usbLength = 0;
+bool usbOverflow = false;
+#endif
 
 void initDeviceId() {
   // SAM D21 factory serial words. Advertise a short derived ID for reconnects.
@@ -44,6 +60,7 @@ void initDeviceId() {
 }
 
 void pollBle() {
+#if TINYBOX_USE_BLE
   HCI_Process();
   ble_connection_state = connected;
   const uint32_t now = millis();
@@ -61,6 +78,9 @@ void pollBle() {
   } else {
     nextAdvertise = now + 1000;
   }
+#else
+  ble_connection_state = SerialUSB.dtr();
+#endif
 }
 
 void showWaiting(const char *message) {
@@ -70,6 +90,7 @@ void showWaiting(const char *message) {
   dirty = true;
 }
 void sampleBattery(){
+  const int previousBattery = battery;
   analogRead(A4);
   uint32_t sum=0;
   for(int i=0;i<16;i++)sum+=analogRead(A4);
@@ -87,7 +108,10 @@ void sampleBattery(){
       }else break;
     }
   }
-  SerialUSB.print("Battery V: ");SerialUSB.println(v,2);dirty=true;
+#if TINYBOX_USE_BLE
+  SerialUSB.print("Battery V: ");SerialUSB.println(v,2);
+#endif
+  if (battery != previousBattery) dirty=true;
 }
 void lineAt(int x,int y,const char *s,uint8_t color){
   display.fontColor(color,TS_8b_Black);display.setCursor(x,y);display.print(s);
@@ -304,7 +328,7 @@ void drawUI(){
   const char *header = fullHeader(frame.header, showBattery);
   drawPageIcon(header);
   char heading[sizeof(frame.header)];
-  snprintf(heading, sizeof(heading), "%s", ble_connection_state ? header : "BLE WAIT");
+  snprintf(heading, sizeof(heading), "%s", ble_connection_state ? header : "WAIT");
   size_t length = strlen(heading);
   for (size_t i = 0; i < length; ++i) {
     if (heading[i] < ' ' || heading[i] > '~') heading[i] = '?';
@@ -340,6 +364,86 @@ void drawUI(){
   }
   dirty=false;
 }
+
+// The display controller supports rectangular writes. Keep the existing
+// complete BLE frames, but only repaint regions that changed on music pages.
+void renderUI() {
+  const RenderPlan plan = planRender(drawnFrame, frame, drawnValid, drawnConnected,
+                                     ble_connection_state != 0, drawnBattery, battery);
+  if (plan.full) {
+    drawUI();
+  } else {
+    WidgetLayout layout;
+    const bool split = decodeSplit(frame.header, layout);
+    if (!split) {
+      if (plan.title) {
+        display.drawRect(22, 12, 74, 18, TSRectangleFilled, TS_8b_Black);
+        fittedLine(22, 12, 74, frame.title, TS_8b_White, true);
+      }
+      if (plan.subtitle) {
+        display.drawRect(2, 30, 92, 18, TSRectangleFilled, TS_8b_Black);
+        fittedLine(2, 30, 92, frame.subtitle, TS_8b_White, true);
+      }
+      if (plan.detail) {
+        display.drawRect(2, 48, 92, 10, TSRectangleFilled, TS_8b_Black);
+        fittedLine(2, 48, 92, frame.detail, TS_8b_White);
+      }
+      if (plan.progress) gauge(1, 60, 94, frame.progress, TS_8b_Green);
+    } else {
+      const bool horizontal = layout.mode == 'H';
+      const bool firstMusic = !strcmp(layout.first, "SP");
+      const int musicXPos = horizontal || firstMusic ? 0 : 48;
+      const int musicYPos = horizontal && !firstMusic ? 32 : 0;
+      const int textX = musicXPos + (horizontal ? 21 : 2);
+      const int textWidth = horizontal ? 73 : 44;
+      const int mainY = musicYPos + (horizontal ? 10 : 29);
+      const int auxY = musicYPos + (horizontal ? 22 : 42);
+      char first[9], second[9];
+      splitAux(frame.detail, first, second);
+      if (plan.title) {
+        display.drawRect(textX, mainY, textWidth, 10, TSRectangleFilled, TS_8b_Black);
+        fittedLine(textX, mainY, textWidth, firstMusic ? frame.title : frame.subtitle, TS_8b_White);
+      }
+      if (plan.detail) {
+        display.drawRect(textX, auxY, textWidth, 5, TSRectangleFilled, TS_8b_Black);
+        compactLine(textX, auxY, textWidth, firstMusic ? first : second, TS_8b_White);
+      }
+      if (plan.progress) {
+        if (horizontal) {
+          gauge(musicXPos + 21, musicYPos + 29, 73, frame.progress, TS_8b_Green);
+          // The bottom row of the top gauge shares the layout divider.
+          if (firstMusic) display.drawRect(21, 31, 73, 1, TSRectangleFilled, TS_8b_Gray);
+        } else gauge(musicXPos + 3, musicYPos + 59, 42, frame.progress, TS_8b_Green);
+      }
+      if (plan.otherWidget) {
+        // Preserve the divider while clearing the other widget's old contents.
+        const int otherX = horizontal || !firstMusic ? 0 : 48;
+        const int otherY = horizontal && firstMusic ? 32 : 0;
+        display.drawRect(otherX, otherY, horizontal ? 96 : (otherX ? 48 : 47),
+                         horizontal ? (otherY ? 32 : 31) : 64, TSRectangleFilled, TS_8b_Black);
+        drawCompact(firstMusic ? layout.second : layout.first,
+                    firstMusic ? frame.subtitle : frame.title, firstMusic ? second : first,
+                    otherX, otherY, horizontal ? 96 : 48, horizontal ? 32 : 64,
+                    horizontal ? (otherY ? 92 : (layout.battery ? 63 : 92))
+                               : (otherX && layout.battery ? 16 : 44));
+        // A top/right widget redraw can erase the battery indicator.
+        if (layout.battery && otherY == 0 && (horizontal || otherX == 48)) {
+          batteryAt();
+        }
+      }
+    }
+    if (plan.playing && musicX >= 0) musicGraphic(musicX, musicY, frame.playing);
+    if (plan.battery) {
+      display.drawRect(67, 0, 29, 10, TSRectangleFilled, TS_8b_Black);
+      batteryAt();
+    }
+    dirty = false;
+  }
+  drawnFrame = frame;
+  drawnBattery = battery;
+  drawnConnected = ble_connection_state != 0;
+  drawnValid = true;
+}
 void drawGifFrame(size_t index) {
 #ifdef TINYBOX_CUSTOM_GIF
   display.setX(0, 95);
@@ -358,18 +462,25 @@ void drawGifFrame(size_t index) {
 
 void sendCommand(const char *cmd){
   if(!ble_connection_state)return;
+#if TINYBOX_USE_BLE
   uint8_t b[20];size_t n=strlen(cmd);memcpy(b,cmd,n+1);
   if(!lib_aci_send_data(PIPE_UART_OVER_BTLE_UART_TX_TX,b,n+1))SerialUSB.println("BLE send failed");
+#else
+  SerialUSB.println(cmd);
+#endif
 }
 void setup(){
-  SerialUSB.begin(9600);Wire.begin();display.begin();display.setBrightness(5);
+  SerialUSB.begin(115200);Wire.begin();display.begin();display.setBrightness(5);
   display.setFont(thinPixel7_10ptFontInfo);analogReadResolution(12);pinMode(A4,INPUT);
   initDeviceId();
   showWaiting("Waiting for host");
-  sampleBattery();drawUI();BLEsetup();
+  sampleBattery();renderUI();
+#if TINYBOX_USE_BLE
+  BLEsetup();
   // STBLE's ISR performs SPI transfers. HCI_Process and HCI requests poll
   // the same IRQ line, so leave transfers on the main loop with OLED access.
   detachInterrupt(digitalPinToInterrupt(BNRG_SPI_EXTI_PIN));
+#endif
 }
 void loop(){
   pollBle();
@@ -380,8 +491,14 @@ void loop(){
     receivedPartial = acknowledgeFrame = false;
     showWaiting(linkUp?"Waiting for host":"Disconnected");
     lastPacket=now;
+#if TINYBOX_USE_BLE
     if (!linkUp) ble_rx_buffer_len = 0;
+#else
+    usbLength = 0;
+    usbOverflow = false;
+#endif
   }
+#if TINYBOX_USE_BLE
   if (ble_rx_buffer_len) {
     if (linkUp) {
       receivedPartial = true;
@@ -393,16 +510,52 @@ void loop(){
     }
     ble_rx_buffer_len = 0;
   }
+#else
+  while (linkUp && SerialUSB.available()) {
+    const int byte = SerialUSB.read();
+    if (byte == '\r') continue;
+    if (byte == '\n') {
+      if (!usbOverflow && usbLength) {
+        usbLine[usbLength] = '\0';
+        if (!strcmp(usbLine, "HELLO:TINYBOX")) {
+          receiver.reset();
+          SerialUSB.println("TINYBOX:USB:1");
+        } else {
+          receivedPartial = true;
+          if (receiver.receive(reinterpret_cast<const uint8_t *>(usbLine), usbLength, now, frame)) {
+            lastPacket = now;
+            receivedPartial = false;
+            acknowledgeFrame = dirty = true;
+          }
+        }
+      } else if (usbOverflow) {
+        receiver.reset();
+        receivedPartial = true;
+      }
+      usbLength = 0;
+      usbOverflow = false;
+    } else if (!usbOverflow) {
+      if (usbLength < sizeof(usbLine) - 1) usbLine[usbLength++] = static_cast<char>(byte);
+      else usbOverflow = true;
+    }
+  }
+#endif
   if (linkUp && now - lastPacket > 30000) {
     if (strcmp(frame.title, "No bridge data") != 0) {
       receiver.reset();
       showWaiting("No bridge data");
       acknowledgeFrame = false;
     }
+#if TINYBOX_USE_BLE
     const char *problem = receivedPartial ? "Partial frames" : "No BLE writes";
+#else
+    const char *problem = receivedPartial ? "Partial frames" : "No host data";
+#endif
     if (strcmp(frame.detail, problem) != 0) {
       snprintf(frame.detail, sizeof(frame.detail), "%s", problem);
+#if TINYBOX_USE_BLE
       SerialUSB.println(problem);
+#endif
       dirty = true;
     }
   }
@@ -427,6 +580,7 @@ void loop(){
     drawGifFrame(gifClock.index());
   }
   if (gifActive) {
+    drawnValid = false;
     displayedMusic = false;
     musicX = musicY = -1;
     dirty = false;
@@ -437,7 +591,7 @@ void loop(){
     }
   } else if(dirty&&now-lastDraw>=150){
     lastDraw=now;
-    drawUI();
+    renderUI();
     if (acknowledgeFrame) {
       acknowledgeFrame = false;
       sendCommand("FRAME_OK");

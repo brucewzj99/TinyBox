@@ -1,4 +1,4 @@
-"""Desktop BLE transport. Windows/macOS/Linux with compatible BLE adapter."""
+"""Desktop USB serial transport, with optional Bluetooth support."""
 import argparse
 import asyncio
 from contextlib import suppress
@@ -9,6 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend"))
 from dashboard import Dashboard, COMMANDS, SPOTIFY_COMMAND_TIMEOUT, SpotifyCommandTimeout, spotify_auth, spotify_for_startup
 from settings import config, env_value, prepare_desktop_files, spotify_client_id
 from bleak import BleakClient, BleakScanner
+from serial_bridge import run_serial
 SERVICE="6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e"
@@ -89,8 +90,13 @@ if __name__=="__main__":
     p.add_argument("--auth-only",action="store_true")
     p.add_argument("--setup", action="store_true", help="Create the local config and .env files")
     p.add_argument("--address", help="Override TINYBOX_ADDRESS")
+    transport = p.add_mutually_exclusive_group()
+    transport.add_argument("--ble", action="store_true", help="Use Bluetooth instead of USB")
+    transport.add_argument("--port", help="Use a specific USB serial port, for example COM3")
     p.add_argument("--debug", action="store_true", help="Print BLE addresses, display contents and detailed errors; may contain private data")
     args=p.parse_args()
+    if args.port and args.address:
+        p.error("--port and --address select different transports")
     prepare_desktop_files()
     if args.setup:
         print("Edit backend/config.json to choose screens and .env to set optional integrations.")
@@ -105,7 +111,10 @@ if __name__=="__main__":
         dashboard = Dashboard(sp, settings)
         dashboard.start_background()
         try:
-            asyncio.run(run(dashboard, address, settings, debug=args.debug))
+            if args.ble or args.address:
+                asyncio.run(run(dashboard, address, settings, debug=args.debug))
+            else:
+                asyncio.run(run_serial(dashboard, args.port or env_value("TINYBOX_PORT"), settings, args.debug, handle_buttons))
         except KeyboardInterrupt:
             pass
         finally:
